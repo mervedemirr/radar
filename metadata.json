@@ -1,0 +1,6 @@
+{
+  "name": "Fırsat Kaçırma Radarı",
+  "description": "Üniversite öğrencilerinin burs, staj, hackathon ve sertifika programlarını kaçırmasını önleyen yapay zekâ destekli karar destek sistemi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
