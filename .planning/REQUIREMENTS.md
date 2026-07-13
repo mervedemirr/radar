@@ -79,6 +79,43 @@
 - Mapped to phases: 17
 - Unmapped: 0 ✓
 
+## v4 Requirements
+
+### Üyelik Kapısı (Kategori Portalları)
+- [ ] **v4-GATE-01**: Üye olmayan kullanıcı kategori portalında fırsat listesini/detayları göremez; yalnızca "Üye ol" kapısı görür.
+- [ ] **v4-GATE-02**: Üye olma (Google ile) sonrası portal içeriği (rehber + fırsat listesi) açılır.
+- [ ] **v4-GATE-03**: Üyelik formu "başvuru" değil "üyelik" olarak çerçevelenir (kopya + CTA).
+- [ ] **v4-APPLY-01**: Fırsat kartındaki "Başvur" ilanın asıl sayfasına (originalUrl, yeni sekme) yönlendirir; modal değil.
+
+### Sosyal Fırsatlar (Dashboard)
+- [ ] **v4-SOCIAL-01**: Dashboard "Genel Bakış" sekmesi "Fırsatlar" olarak yeniden adlandırılır ve sosyal-medya tarzı eğlenceli feed olur.
+- [ ] **v4-SOCIAL-02**: Kategoriler ayrı sekme yerine "Fırsatlar" altında story/benzeri seçici olarak yer alır.
+- [ ] **v4-SOCIAL-03**: Fırsat feed kartlarında "Başvur" ilan sayfasına external link, hızlı kaydet mevcut.
+- [ ] **v4-OVERVIEW-01**: "Başvurularım" sekmesi kişiye dair genel bakış (ad/üniversite/bölüm/GNO/sınıf/ilgi/CV durumu) + başvuruları içerir.
+
+### Profil + Uygunluk Agent'ı
+- [ ] **v4-PROFILE-01**: Profil sekmesinde CV durumu + "İlgi alanların" tanıtıcı metin bölümü bulunur.
+- [ ] **v4-PROFILE-02**: Profil sekmesine "Uygunluk Agent'ı" eklenir.
+- [ ] **v4-AGENT-01**: Agent; kullanıcının ilgi alanı, başarı (beceri), bilgi (GNO/sınıf/bölüm/kariyer hedefi) ve CV'sini inceleyip her kategori için uygunluk yüzdesi gösterir.
+- [ ] **v4-AGENT-02**: Her kategori için uygunluk % + seviye + kısa gerekçe + eşleşen fırsat sayısı gösterilir (predictForCategory motoru; opsiyonel Gemini anlatımı, kural-bazlı fallback).
+
+## Traceability (v4)
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| v4-GATE-01 | Phase 1 | Done |
+| v4-GATE-02 | Phase 1 | Done |
+| v4-GATE-03 | Phase 1 | Done |
+| v4-APPLY-01 | Phase 1 | Done |
+| v4-SOCIAL-01 | Phase 2 | Done |
+| v4-SOCIAL-02 | Phase 2 | Done |
+| v4-SOCIAL-03 | Phase 2 | Done |
+| v4-OVERVIEW-01 | Phase 2 | Done |
+| v4-PROFILE-01 | Phase 3 | Done |
+| v4-PROFILE-02 | Phase 3 | Done |
+| v4-AGENT-01 | Phase 3 | Done |
+| v4-AGENT-02 | Phase 3 | Done |
+
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-08 after initial definition*
+*Last updated: 2026-07-13 — v4.0 section added*

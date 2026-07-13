@@ -1,856 +1,517 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import type { Opportunity } from '../types';
-import { AGENT_SNAPSHOTS, PLATFORM_SOURCES } from '../data/platform';
-import { calculateRisk, getDaysRemaining } from '../utils/scoring';
+import type { Opportunity, StudentProfile } from '../types';
+import { PLATFORM_SOURCES } from '../data/platform';
+import { calcFitScore, calcRiskScore, calculateCareerImpactScore, calculateRisk, getDaysRemaining } from '../utils/scoring';
 import {
-  Activity,
   ArrowRight,
-  BarChart3,
-  BriefcaseBusiness,
+  CalendarClock,
   ChevronDown,
-  CirclePlay,
   Clock3,
-  Cpu,
+  GraduationCap,
+  LogOut,
   Radar,
-  Sparkles,
   ShieldCheck,
-  Users,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Zap,
 } from 'lucide-react';
+import { CATEGORY_NAV_ORDER, CATEGORY_META } from '../data/categories';
+import type { CategoryKey } from '../types';
+import { useAuth } from '../lib/auth';
 
 interface LandingPageProps {
   opportunities: Opportunity[];
   onStartOnboarding: () => void;
   onViewOpportunity: (opp: Opportunity) => void;
-  onViewAdmin: () => void;
   onGoToDashboard: () => void;
+  onGoToProfile: () => void;
+  onLogin: () => void;
+  onLogout: () => void;
+  onOpenCategory: (category: CategoryKey) => void;
   hasProfile: boolean;
 }
 
 const reveal = {
-  initial: { opacity: 0, y: 22 },
+  initial: { opacity: 0, y: 20 },
   whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, amount: 0.24 },
+  viewport: { once: true, amount: 0.15 },
   transition: { duration: 0.55, ease: 'easeOut' as const },
 };
 
-const navLinks = ['Urunler', 'Fiyatlama', 'Cozumler', 'Demo', 'Kaynaklar'];
+const workflowSteps = [
+  { title: 'Profilini oluştur', body: 'Bölüm, GNO ve belge durumunu girerek radarını kalibre et. 2 dakika sürer.', icon: GraduationCap },
+  { title: 'Radar fırsatları puanlar', body: 'Sistem fit, risk ve kariyer etkisi sinyallerini tek bir skorda birleştirir.', icon: Sparkles },
+  { title: 'Erken bildirim al', body: 'Deadline kritikleşmeden önce sonraki adımını net görürsün — hiçbir şey kaçmaz.', icon: CalendarClock },
+];
+
+const MOCK_PREVIEW_STUDENT: StudentProfile = {
+  name: 'Demo Öğrenci',
+  university: 'Samsun Ondokuz Mayıs Üniversitesi',
+  department: 'Yönetim Bilişim Sistemleri',
+  year: 3,
+  grade: 3,
+  gpa: 3.15,
+  careerGoal: 'Data Analyst',
+  skills: ['python', 'sql', 'excel', 'power_bi'],
+  documents: { cv: true, transcript: true, portfolio: false, linkedin: true, github: true },
+  interests: ['staj', 'burs', 'sertifika'],
+  completedOnboarding: true,
+};
+
+const faqItems = [
+  { question: 'Uygulama gerçekten ücretsiz mi?', answer: 'Evet, öğrenci kullanımı için temel özellikler tamamen ücretsizdir. Ek bir lisans ödemesi gerektirmez.' },
+  { question: 'Verilerim (CV, transkript) nerede saklanıyor, güvenli mi?', answer: 'Profil ve belge durumun tarayıcında şifreli biçimde saklanır. Ham belge dosyaları iznin olmadan paylaşılmaz.' },
+  { question: 'Hangi fırsat türlerini takip ediyorsunuz?', answer: 'Burs, staj, hackathon, yarışma, sertifika ve akademik programları sürekli tararız.' },
+  { question: 'Nasıl kayıt olurum, üniversite maili şart mı?', answer: 'Kısa profil formunu doldurarak hemen başlayabilirsin. Üniversite maili zorunlu değil ama doğrulama için önerilir.' },
+  { question: 'Bildirimler nasıl geliyor (e-posta / push)?', answer: 'Kritik deadline uyarıları e-posta ve uygulama içi bildirim olarak gelir. Push kanalı aktif olduğunda aynı akışa dahil edilir.' },
+];
+
+const trustBadges = [
+  { icon: ShieldCheck, label: 'Ücretsiz' },
+  { icon: Zap, label: '2 dakikada başla' },
+  { icon: GraduationCap, label: 'Üni. maili şart değil' },
+];
 
 export default function LandingPage({
   opportunities,
   onStartOnboarding,
   onViewOpportunity,
-  onViewAdmin,
   onGoToDashboard,
+  onGoToProfile,
+  onLogin,
+  onLogout,
+  onOpenCategory,
   hasProfile,
 }: LandingPageProps) {
-  const primaryCtaLabel = hasProfile ? 'Panele gec' : 'Ucretsiz basla';
+  const { isSignedIn } = useAuth();
+  const [openFaqIndex, setOpenFaqIndex] = useState<number>(0);
+  const primaryCtaLabel = isSignedIn ? 'Dashboard' : 'Giriş Yap';
+  const handlePrimaryCta = isSignedIn ? onGoToDashboard : onLogin;
 
   const urgentOpps = useMemo(
-    () =>
-      [...opportunities]
-        .filter((opportunity) => getDaysRemaining(opportunity.deadline) >= 0)
-        .sort((a, b) => getDaysRemaining(a.deadline) - getDaysRemaining(b.deadline))
-        .slice(0, 3),
+    () => [...opportunities].filter((o) => getDaysRemaining(o.deadline) >= 0).sort((a, b) => getDaysRemaining(a.deadline) - getDaysRemaining(b.deadline)).slice(0, 3),
     [opportunities],
   );
-
   const featuredOpps = useMemo(
     () => [...opportunities].sort((a, b) => b.careerImpact - a.careerImpact).slice(0, 4),
     [opportunities],
   );
-
   const topOpportunity = urgentOpps[0] ?? featuredOpps[0] ?? null;
 
+
+  const previewMock = useMemo(() => {
+    const opportunity = topOpportunity ?? featuredOpps[0] ?? null;
+    if (!opportunity) return null;
+    return {
+      opportunityName: opportunity.title,
+      organization: opportunity.organization ?? opportunity.company,
+      deadline: opportunity.deadline,
+      fitScore: calcFitScore(MOCK_PREVIEW_STUDENT, opportunity),
+      riskScore: calcRiskScore(MOCK_PREVIEW_STUDENT, opportunity),
+      careerImpactScore: calculateCareerImpactScore(MOCK_PREVIEW_STUDENT, opportunity),
+      riskLevel: calculateRisk(opportunity.deadline).level,
+    };
+  }, [featuredOpps, topOpportunity]);
+
   const heroStats = [
-    { label: 'Aktif firsat', value: String(opportunities.length) },
+    { label: 'Aktif fırsat', value: String(opportunities.length) },
     { label: 'Acil deadline', value: String(urgentOpps.length) },
     { label: 'Kaynak', value: String(PLATFORM_SOURCES.length) },
   ];
 
-  const leadItems = [
-    {
-      title: 'Sicak firsatlari one cikar',
-      body: 'Deadline, belge ve uygunluk sinyallerini ilk satirdan anlatan bir akis.',
-    },
-    {
-      title: 'Gorevleri kuyruga al',
-      body: 'Basvuru, kaydetme ve hazirlama durumlari tek bakista takip edilir.',
-    },
-    {
-      title: 'Kurucu sinyalini ayri tut',
-      body: 'Kaynak sagligi, agent durumu ve veri akisi karar ekranina karismadan gorunur.',
-    },
-  ];
+  const sourceStatusTone = (s: string) => (s === 'healthy' ? 'lb-pill-emerald' : s === 'degraded' ? 'lb-pill-amber' : 'lb-pill-coral');
+  const sourceDotColor = (s: string) => (s === 'healthy' ? 'var(--lb-emerald)' : s === 'degraded' ? 'var(--lb-warning)' : 'var(--lb-danger)');
+  const riskBadgeTone = (r: number) => (r >= 70 ? 'lb-pill-coral' : r >= 40 ? 'lb-pill-amber' : 'lb-pill-emerald');
+  const categoryTone = (c: string) => ({ burs: 'lb-pill-lime', staj: 'lb-pill-emerald', hackathon: 'lb-pill-amber' }[c] ?? 'lb-pill-neutral');
 
-  const valueCards = [
-    {
-      title: 'Akilli siralama',
-      body: 'Fit, risk ve kariyer etkisi tek mantikta bulusur. Kullanici neye once bakacagini hemen anlar.',
-      icon: Radar,
-    },
-    {
-      title: 'Belge odagi',
-      body: 'CV, transkript ve portfoy gibi eksikler landing sayfasinda bile net anlatilir.',
-      icon: BriefcaseBusiness,
-    },
-    {
-      title: 'Arka plan gorselligi',
-      body: 'Kaynak sagligi, agent calisma hizi ve sync ritmi güven veren panellerde sunulur.',
-      icon: ShieldCheck,
-    },
-  ];
-
-  const plans = [
-    {
-      name: 'Baslangic',
-      price: 'Ucretsiz',
-      details: 'Tek profil ve temel firsat akisi.',
-      features: ['Profil olusturma', 'Temel siralama', '3 kaydedilen firsat'],
-    },
-    {
-      name: 'Pro',
-      price: '149 TL',
-      details: 'Daha hizli karar ve daha fazla sinyal.',
-      features: ['Canli risk sinyali', 'Belge kontrolu', 'Oncelik kuyrugu'],
-    },
-    {
-      name: 'Team',
-      price: '499 TL',
-      details: 'Topluluklar ve kariyer ofisleri icin.',
-      features: ['Toplu izleme', 'Kaynak sagligi', 'Paylasilan paneller'],
-    },
-    {
-      name: 'Campus',
-      price: 'Ozel',
-      details: 'Kurumlar icin yayin ve sync omurgasi.',
-      features: ['API entegrasyonu', 'Kurucu paneli', 'Rol bazli erisim'],
-    },
-  ];
-
-  const faqItems = [
-    {
-      question: 'Neden bu sayfa klasik SaaS tasarimindan daha farkli?',
-      answer: 'Cunku bu urun, sadece ozellik satmiyor; karari hizlandiriyor. Zendesk referansi gibi once guven veren, sonra da urunun calisma sekline dair net ekranlar gosteren bir akisa ihtiyaci var.',
-    },
-    {
-      question: 'Landing sayfada neden bu kadar cok ekran var?',
-      answer: 'Satin alma yerine ikna etmek icin. Hero, proof, feature ve pricing bloklari ayni ritimde ilerleyince urun daha ciddi ve tamamlanmis hissediyor.',
-    },
-    {
-      question: 'Kurucu ve ogrenci tarafi nasil ayriliyor?',
-      answer: 'Ogrenci tarafi firsat ve aksiyon uzerine, kurucu tarafi ise kaynak sagligi ve sync uzerine kurulu.',
-    },
-    {
-      question: 'Bu tasarim mobilde bozulur mu?',
-      answer: 'Hayir. Hero, listeler ve pricing bloklari tek kolon akisa duser; kritik CTA’lar hep gorunur kalir.',
-    },
-  ];
-
-  const getRiskTone = (level: string) => {
-    if (level === 'Kritik') return 'status-critical';
-    if (level === 'Yuksek' || level === 'Yüksek') return 'status-warning';
-    if (level === 'Orta') return 'status-info';
-    return 'status-safe';
-  };
-
-  const getCategoryTone = (category: string) => {
-    if (category === 'burs') return 'status-safe';
-    if (category === 'hackathon' || category === 'yarışma' || category === 'yarisma') return 'status-warning';
-    if (category === 'akademik') return 'status-critical';
-    return 'status-info';
-  };
 
   return (
-    <div className="landing-shell min-h-[100dvh] overflow-hidden bg-[#f4e7d4] text-[#113b38]">
-      <header className="sticky top-0 z-50 border-b border-[#d8c8b1]/80 bg-[rgba(244,231,212,0.92)] backdrop-blur-xl">
-        <div className="section-shell flex min-h-[72px] items-center justify-between gap-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-[18px] bg-[#113b38] text-[#f4e7d4]">
-              <Cpu className="h-5 w-5" />
+    <div className="landing-bright min-h-[100dvh] overflow-hidden">
+      {/* NAV */}
+      <header className="sticky top-0 z-50 border-b border-[var(--lb-stroke)] bg-[rgba(247,250,244,0.82)] backdrop-blur-xl">
+        <div className="lb-shell flex min-h-[72px] items-center justify-between gap-4 py-3">
+          <a href="#" className="flex items-center gap-3">
+            <div className="relative flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
+              <Radar className="h-5 w-5" />
+              <span className="lb-dot absolute -right-0.5 -top-0.5" style={{ background: 'var(--lb-emerald)' }} />
             </div>
-            <div>
-              <p className="display-font text-base font-bold tracking-tight text-[#113b38]">Firsat Kacirma Radari</p>
-              <p className="text-xs font-semibold text-[#5b6f6a]">Student opportunity operating system</p>
+            <div className="leading-tight">
+              <p className="display-font text-[0.95rem] font-bold tracking-tight lb-ink">Fırsat Kaçırma Radarı</p>
+              <p className="text-xs font-semibold lb-muted">Öğrenci fırsat radarı</p>
             </div>
-          </div>
-
+          </a>
           <nav className="hidden items-center gap-6 lg:flex">
-            {navLinks.map((link) => (
-              <a key={link} href="#" className="text-[13px] font-semibold text-[#48635e] transition hover:text-[#113b38]">
-                {link}
-              </a>
+            {CATEGORY_NAV_ORDER.map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onOpenCategory(key)}
+                className="lb-nav-link"
+              >
+                {CATEGORY_META[key].label}
+              </button>
             ))}
           </nav>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onViewAdmin}
-              className="hidden rounded-[var(--radar-radius-btn)] border border-[#113b38]/15 bg-transparent px-4 py-2 text-xs font-semibold text-[#113b38] transition hover:border-[#113b38]/25 hover:bg-[#f8efe2] sm:inline-flex"
-            >
-              Kurucu paneli
-            </button>
-            <button
-              type="button"
-              onClick={hasProfile ? onGoToDashboard : onStartOnboarding}
-              className="inline-flex items-center gap-2 rounded-[var(--radar-radius-btn)] bg-[#113b38] px-4 py-2 text-xs font-semibold text-[#f4e7d4] transition hover:bg-[#0c2f2d]"
-            >
-              Ucretsiz dene
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            {isSignedIn ? (
+              <>
+                <button type="button" onClick={onGoToDashboard} className="lb-btn lb-btn-outline !px-4">
+                  Dashboard
+                </button>
+                <button type="button" onClick={onLogout} className="lb-btn lb-btn-primary !px-4">
+                  <LogOut className="h-4 w-4" /> Çıkış
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={onLogin} className="lb-btn lb-btn-primary">
+                Giriş Yap <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      <main>
-        <section className="section-shell grid gap-10 py-10 lg:grid-cols-[1fr_0.98fr] lg:items-center lg:py-16">
-          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="space-y-8">
-            <span className="eyebrow border-[#cbb596] bg-[rgba(17,59,56,0.06)] text-[#113b38]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Ogrenci ve kurucu icin tek karar dili
+      {/* HERO */}
+      <section className="relative overflow-hidden">
+        <div className="absolute inset-x-0 top-0 h-[520px] bg-[var(--lb-bg-lime)]" />
+        <div className="absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(ellipse_60%_70%_at_85%_30%,rgba(184,242,62,0.45),transparent_60%)]" />
+        <div className="lb-shell relative grid items-center gap-10 py-14 md:py-20 lg:grid-cols-[1.05fr_0.95fr]">
+          {/* Left: copy */}
+          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
+            <span className="lb-pill lb-pill-lime">
+              <span className="lb-dot" style={{ background: 'var(--lb-emerald)' }} />
+              Radar aktif · {opportunities.length} fırsat taranıyor
             </span>
-
-            <div className="space-y-4">
-              <h1 className="display-font max-w-3xl text-balance text-5xl font-extrabold leading-[0.9] tracking-[-0.065em] text-[#113b38] sm:text-6xl lg:text-[5.25rem]">
-                Daha az arama,
-                <br />
-                daha cok dogru basvuru.
-              </h1>
-              <p className="max-w-xl text-balance text-base leading-7 text-[#4f655f] sm:text-lg">
-                Profilini, son tarihi ve eksik belgeleri tek ekranda birlestir. Burs, staj ve hackathon firsatlari
-                en net sekilde onceliklenir.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={hasProfile ? onGoToDashboard : onStartOnboarding}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] bg-[#113b38] px-6 py-3 text-sm font-semibold text-[#f4e7d4] transition hover:bg-[#0b2d2b]"
-              >
-                {primaryCtaLabel}
-                <Sparkles className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onViewAdmin}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] border border-[#113b38]/20 bg-[#f8efe2] px-6 py-3 text-sm font-semibold text-[#113b38] transition hover:bg-white"
-              >
-                Kurucu paneli
-              </button>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              {heroStats.map((stat) => (
-                <div key={stat.label} className="rounded-[28px] border border-[#d5c4ab] bg-[#fbf6ec] p-4">
-                  <p className="display-font text-3xl font-bold tracking-tight text-[#113b38]">{stat.value}</p>
-                  <p className="mt-2 text-sm font-bold text-[#113b38]">{stat.label}</p>
-                  <p className="mt-1 text-sm leading-6 text-[#61706a]">
-                    {stat.label === 'Aktif firsat'
-                      ? 'Kampus akisi ve kurucu paneli ayni kaynaktan beslenir.'
-                      : stat.label === 'Acil deadline'
-                        ? 'Bugun aksiyon gerektiren ilanlar ilk blokta gorunur.'
-                        : 'Kaynak sagligi ve sync ritmi tek duzende listelenir.'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.72 }}
-            className="relative"
-          >
-            <article className="relative overflow-hidden rounded-[38px] border border-[#d4c3aa] bg-[#fbf1e2] p-4 shadow-[0_32px_80px_rgba(28,49,45,0.08)]">
-              <div className="absolute inset-0">
-                <div className="absolute -right-10 top-8 h-40 w-40 rounded-full bg-[#e6c6a3]" />
-                <div className="absolute left-8 top-18 h-16 w-16 rounded-full bg-[#f1ddc1]" />
-                <div className="absolute bottom-7 right-8 h-20 w-20 rounded-full bg-[#e9ceb1]" />
-              </div>
-
-              <div className="relative flex items-center justify-between gap-3 border-b border-[#d7c6ad] pb-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6c7a74]">Radar board</p>
-                  <p className="mt-1 text-sm font-semibold text-[#113b38]">Live opportunity console</p>
-                </div>
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#113b38]/15 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#113b38]">
-                  <span className="h-2 w-2 rounded-full bg-[#2bb978]" />
-                  Live
-                </span>
-              </div>
-
-              <div className="relative mt-4 grid gap-4 lg:grid-cols-[0.78fr_1.22fr]">
-                <aside className="rounded-[28px] bg-[#113b38] p-4 text-[#f6ead8]">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Menu</p>
-                    <BarChart3 className="h-4 w-4 text-[#a0d6c6]" />
-                  </div>
-
-                  <div className="mt-4 space-y-3">
-                    {['Overview', 'Applications', 'Risk', 'Sources'].map((item, index) => (
-                      <div
-                        key={item}
-                        className={`rounded-[18px] px-3 py-3 text-sm font-semibold ${
-                          index === 0 ? 'bg-white/12 text-white' : 'bg-white/4 text-white/70'
-                        }`}
-                      >
-                        {item}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-5 rounded-[24px] bg-white/8 p-4">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">Today</p>
-                    <div className="mt-3 flex items-end gap-2">
-                      {[36, 48, 30, 56, 42, 64].map((height, index) => (
-                        <div
-                          key={height}
-                          className={`w-full rounded-t-full ${index === 5 ? 'bg-[#f4e7d4]' : 'bg-[#75c9b2]'}`}
-                          style={{ height: `${height}px` }}
-                        />
-                      ))}
-                    </div>
-                    <p className="mt-3 text-xs leading-5 text-white/72">
-                      Firsat yogunlugu bugun ogeye dogru artiyor.
-                    </p>
-                  </div>
-                </aside>
-
-                <div className="grid gap-4">
-                  <div className="rounded-[28px] bg-[#fff8ee] p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b7a74]">
-                          Bugunun odagi
-                        </p>
-                        <h2 className="display-font mt-2 text-2xl font-bold tracking-tight text-[#113b38]">
-                          {topOpportunity ? topOpportunity.title : 'Aksiyon kuyrugu'}
-                        </h2>
-                      </div>
-                      <span className="meta-pill border-[#d4c3aa] bg-[#f9f1e4] text-[#113b38]">
-                        {topOpportunity ? getDaysRemaining(topOpportunity.deadline) : 0} gun
-                      </span>
-                    </div>
-
-                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                      <div className="rounded-[20px] border border-[#d9c8af] bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6b7a74]">Fit</p>
-                        <p className="mt-2 text-2xl font-extrabold text-[#113b38]">
-                          {topOpportunity ? `${Math.min(98, 62 + topOpportunity.careerImpact)}%` : '84%'}
-                        </p>
-                      </div>
-                      <div className="rounded-[20px] border border-[#d9c8af] bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6b7a74]">Risk</p>
-                        <p className="mt-2 text-2xl font-extrabold text-[#113b38]">
-                          {topOpportunity ? calculateRisk(topOpportunity.deadline).level : 'Orta'}
-                        </p>
-                      </div>
-                      <div className="rounded-[20px] border border-[#d9c8af] bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6b7a74]">Etki</p>
-                        <p className="mt-2 text-2xl font-extrabold text-[#113b38]">{topOpportunity?.careerImpact ?? 9}/10</p>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 rounded-[24px] bg-[#113b38] p-4 text-[#f6ead8]">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/58">Oncelik kuyruğu</p>
-                          <p className="mt-1 text-sm font-semibold text-white">Bugun secilecek 3 firsat</p>
-                        </div>
-                        <Activity className="h-5 w-5 text-[#a2d9c7]" />
-                      </div>
-                      <div className="mt-4 space-y-2">
-                        {urgentOpps.length > 0 ? (
-                          urgentOpps.map((opportunity) => {
-                            const risk = calculateRisk(opportunity.deadline);
-                            return (
-                              <div
-                                key={opportunity.id}
-                                className="flex items-center justify-between gap-3 rounded-[18px] bg-white/10 px-3 py-3"
-                              >
-                                <div>
-                                  <p className="text-sm font-bold text-white">{opportunity.title}</p>
-                                  <p className="mt-1 text-xs text-white/70">{opportunity.company}</p>
-                                </div>
-                                <span className={`status-pill ${getRiskTone(risk.level)}`}>{risk.level}</span>
-                              </div>
-                            );
-                          })
-                        ) : (
-                          <div className="rounded-[18px] bg-white/10 px-3 py-3 text-sm text-white/75">
-                            Su an acil firsat yok. Dashboard yine de sonraki adimlari hazir tutuyor.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-[28px] bg-[#fff8ee] p-4">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b7a74]">Belge uyumu</p>
-                      <div className="mt-3 space-y-3">
-                        {[
-                          { label: 'CV', value: 'Hazir', tone: 'status-safe' },
-                          { label: 'Transkript', value: 'Eksik', tone: 'status-warning' },
-                          { label: 'Portfoy', value: 'Opsiyonel', tone: 'status-info' },
-                        ].map((item) => (
-                          <div key={item.label} className="flex items-center justify-between rounded-[18px] bg-white px-3 py-3">
-                            <p className="text-sm font-semibold text-[#113b38]">{item.label}</p>
-                            <span className={`status-pill ${item.tone}`}>{item.value}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="rounded-[28px] bg-[#fff8ee] p-4">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b7a74]">Kaynak sagligi</p>
-                      <div className="mt-3 space-y-3">
-                        {PLATFORM_SOURCES.slice(0, 3).map((source) => (
-                          <div key={source.id} className="flex items-center justify-between rounded-[18px] bg-white px-3 py-3">
-                            <div>
-                              <p className="text-sm font-semibold text-[#113b38]">{source.name}</p>
-                              <p className="mt-1 text-xs text-[#64716c]">{source.cadence}</p>
-                            </div>
-                            <span className={`status-pill ${source.status === 'healthy' ? 'status-safe' : source.status === 'degraded' ? 'status-warning' : 'status-critical'}`}>
-                              {source.status}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </motion.div>
-        </section>
-
-        <section className="border-y border-[#dccaaf] bg-[#f8f4ec] py-12 lg:py-16">
-          <motion.div {...reveal} className="section-shell grid gap-10 lg:grid-cols-[0.94fr_1.06fr] lg:items-center">
-            <div className="space-y-5">
-              <p className="kicker text-[#6a7771]">Follow the leads</p>
-              <h2 className="display-font max-w-xl text-4xl font-bold leading-[1.02] tracking-[-0.05em] text-[#113b38] sm:text-5xl">
-                Ilk ekranda sicak firsatlari goster, gerisi akisin icinde acilsin.
-              </h2>
-              <p className="max-w-xl text-base leading-7 text-[#5e6f69]">
-                Zendesk tarzı bir landing, ilk saniyede güven verir. Bu sayfa da aynı mantıkla once aksiyon
-                degerini, sonra urunun calisma sekillerini anlatir.
-              </p>
-
-              <div className="space-y-4 pt-2">
-                {leadItems.map((item, index) => (
-                  <div
-                    key={item.title}
-                    className={`flex items-start justify-between gap-4 rounded-[24px] border px-4 py-4 ${
-                      index === 0
-                        ? 'border-[#cdb89c] bg-white'
-                        : 'border-transparent bg-[rgba(17,59,56,0.04)]'
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#6a7771]">{index + 1}</p>
-                      <h3 className="text-lg font-extrabold tracking-tight text-[#113b38]">{item.title}</h3>
-                      <p className="max-w-lg text-sm leading-6 text-[#5f706a]">{item.body}</p>
-                    </div>
-                    <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-[#88a39a]" />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-[34px] border border-[#d8c8ae] bg-white p-4 shadow-[0_24px_60px_rgba(28,49,45,0.08)]">
-              <div className="relative overflow-hidden rounded-[28px] bg-[#123f3c]">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(167,223,208,0.24),transparent_28%),radial-gradient(circle_at_80%_24%,rgba(244,231,212,0.18),transparent_24%),linear-gradient(180deg,rgba(18,63,60,0.4),rgba(11,43,41,0.9))]" />
-                <div className="relative aspect-[16/10] p-5 sm:p-6">
-                  <div className="flex h-full flex-col justify-between">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="meta-pill border-white/15 bg-white/10 text-white">Demo</span>
-                      <button
-                        type="button"
-                        className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/12 text-white backdrop-blur-sm"
-                      >
-                        <CirclePlay className="h-5 w-5" />
-                      </button>
-                    </div>
-
-                    <div className="grid gap-3 md:grid-cols-[1.1fr_0.9fr]">
-                      <div className="rounded-[24px] bg-white/10 p-4 text-white">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Feature story</p>
-                        <h3 className="mt-2 text-2xl font-extrabold tracking-tight">
-                          Basvuru akisi, reklam degil; veri destekli bir karar sistemi.
-                        </h3>
-                        <p className="mt-3 text-sm leading-6 text-white/75">
-                          Firsatlar, profil ve son tarih baglamina gore akarken kullanici tek bir panelde ne
-                          yapmasi gerektigini gorur.
-                        </p>
-                      </div>
-
-                      <div className="rounded-[24px] bg-[#f4e7d4] p-4 text-[#113b38]">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6a7771]">Yol haritasi</p>
-                        <div className="mt-4 space-y-3">
-                          {['Kaydet', 'Hazirlan', 'Basvur'].map((step, index) => (
-                            <div key={step} className="flex items-center gap-3 rounded-[18px] bg-white px-3 py-3">
-                              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#113b38] text-xs font-bold text-[#f4e7d4]">
-                                {index + 1}
-                              </span>
-                              <p className="text-sm font-bold">{step}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between text-xs font-semibold text-white/70">
-                      <span>1:08 demo flow</span>
-                      <span>Preview / queue / action</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </section>
-
-        <section className="section-shell py-12 lg:py-16">
-          <motion.div {...reveal} className="grid gap-5 lg:grid-cols-3">
-            {valueCards.map((card) => (
-              <article key={card.title} className="rounded-[30px] border border-[#d6c5ad] bg-[#fff8ee] p-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-[#113b38] text-[#f4e7d4]">
-                  <card.icon className="h-5 w-5" />
-                </div>
-                <h3 className="mt-5 text-xl font-extrabold tracking-tight text-[#113b38]">{card.title}</h3>
-                <p className="mt-3 text-sm leading-6 text-[#5f706a]">{card.body}</p>
-
-                <div className="mt-5 rounded-[22px] border border-[#d6c5ad] bg-white p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6a7771]">Mini preview</p>
-                  <div className="mt-3 space-y-2">
-                    <div className="h-2 rounded-full bg-[#d8e8e0]" />
-                    <div className="h-2 w-5/6 rounded-full bg-[#c7d7cf]" />
-                    <div className="h-2 w-2/3 rounded-full bg-[#b7ccc2]" />
-                  </div>
-                </div>
-              </article>
-            ))}
-          </motion.div>
-        </section>
-
-        <section className="section-shell py-8">
-          <div className="rounded-[34px] bg-[#e8d4b8] px-6 py-7 text-[#113b38] md:flex md:items-center md:justify-between md:gap-6 md:px-8">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6a7771]">Try it now</p>
-              <h2 className="display-font mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-                Radar akisini senin kampusun icin acik hale getirelim.
-              </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#576963]">
-                Profil, firsat ve sync katmanlari tek yerde bulussun. Landing sayfasi sadece gorsel degil, urunun
-                kullanim mantigini da anlatsin.
-              </p>
-            </div>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row md:mt-0">
-              <button
-                type="button"
-                onClick={hasProfile ? onGoToDashboard : onStartOnboarding}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] bg-[#113b38] px-5 py-3 text-sm font-semibold text-[#f4e7d4] transition hover:bg-[#0b2d2b]"
-              >
-                {primaryCtaLabel}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onViewAdmin}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] border border-[#113b38]/20 bg-white px-5 py-3 text-sm font-semibold text-[#113b38] transition hover:bg-[#fff8ef]"
-              >
-                Kurucu paneli
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section className="border-y border-[#dccaaf] bg-[#f8f4ec] py-12 lg:py-16">
-          <motion.div {...reveal} className="section-shell grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-            <div className="rounded-[32px] border border-[#d8c8ae] bg-white p-6">
-              <p className="kicker text-[#6a7771]">What sets Radar apart</p>
-              <h2 className="display-font mt-2 text-4xl font-bold tracking-[-0.05em] text-[#113b38] sm:text-5xl">
-                Fark, estetikten once karar mantiginda.
-              </h2>
-              <p className="mt-4 max-w-xl text-sm leading-7 text-[#5f706a]">
-                Zendesk benzeri bir landing, urunun iyi tasarlandigini bir bakista hissettirir. Biz de bu duyguyu
-                kampus odakli veri akisi ve net sinyallerle kuruyoruz.
-              </p>
-
-              <div className="mt-6 grid gap-4 md:grid-cols-3">
-                {[
-                  { label: 'Fit dagilimi', value: '25/20/15', body: 'Bolum, GNO, sinif ve dil agirligi tek modelde.' },
-                  { label: 'Risk okuma', value: 'Live', body: 'Deadline ve belge eksigi aninda gorunur.' },
-                  { label: 'Odak', value: 'Action', body: 'Kullaniciya sonuclar degil, bir sonraki hamle verilir.' },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-[24px] bg-[#f8f3ea] p-4">
-                    <p className="display-font text-3xl font-bold tracking-tight text-[#113b38]">{item.value}</p>
-                    <p className="mt-2 text-sm font-bold text-[#113b38]">{item.label}</p>
-                    <p className="mt-1 text-sm leading-6 text-[#61706a]">{item.body}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-4">
-              <article className="rounded-[32px] border border-[#d8c8ae] bg-[#113b38] p-6 text-[#f4e7d4]">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Agent watchtower</p>
-                    <h3 className="mt-2 text-2xl font-extrabold tracking-tight">Arka plan sagligi görünür kalsin.</h3>
-                  </div>
-                  <Users className="h-6 w-6 text-[#a2d9c7]" />
-                </div>
-
-                <div className="mt-5 space-y-3">
-                  {AGENT_SNAPSHOTS.slice(0, 3).map((agent) => (
-                    <div key={agent.id} className="rounded-[22px] bg-white/10 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-sm font-bold text-white">{agent.name}</p>
-                        <span className="status-pill status-safe">{agent.status}</span>
-                      </div>
-                      <p className="mt-2 text-sm leading-6 text-white/72">{agent.purpose}</p>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              <article className="rounded-[32px] border border-[#d8c8ae] bg-white p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="kicker text-[#6a7771]">Source health</p>
-                    <h3 className="mt-1 text-2xl font-extrabold tracking-tight text-[#113b38]">Registry tek yerden okunur.</h3>
-                  </div>
-                  <ShieldCheck className="h-6 w-6 text-[#0f4743]" />
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {PLATFORM_SOURCES.slice(0, 4).map((source) => (
-                    <div key={source.id} className="flex items-center justify-between rounded-[22px] bg-[#f7f2e8] px-4 py-3">
-                      <div>
-                        <p className="text-sm font-bold text-[#113b38]">{source.name}</p>
-                        <p className="mt-1 text-xs text-[#63726d]">{source.cadence}</p>
-                      </div>
-                      <span
-                        className={`status-pill ${
-                          source.status === 'healthy'
-                            ? 'status-safe'
-                            : source.status === 'degraded'
-                              ? 'status-warning'
-                              : 'status-critical'
-                        }`}
-                      >
-                        {source.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </article>
-            </div>
-          </motion.div>
-        </section>
-
-        <section className="section-shell py-12 lg:py-16">
-          <motion.div {...reveal} className="grid gap-6">
-            <div className="text-center">
-              <p className="kicker text-[#6a7771]">Zendesk-style trust ladder</p>
-              <h2 className="display-font mt-2 text-4xl font-bold tracking-[-0.05em] text-[#113b38] sm:text-5xl">
-                Kampus ekipleri bu akisa neden guveniyor?
-              </h2>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              {plans.map((plan, index) => (
-                <article
-                  key={plan.name}
-                  className={`rounded-[30px] border p-5 ${
-                    index === 1
-                      ? 'border-[#113b38] bg-[#113b38] text-[#f4e7d4]'
-                      : 'border-[#d8c8ae] bg-white text-[#113b38]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-lg font-extrabold">{plan.name}</p>
-                    <span className={`meta-pill ${index === 1 ? 'border-white/15 bg-white/10 text-white' : 'border-[#d6c5ad] bg-[#f7f2e8] text-[#113b38]'}`}>
-                      {plan.price}
-                    </span>
-                  </div>
-                  <p className={`mt-3 text-sm leading-6 ${index === 1 ? 'text-white/72' : 'text-[#61706a]'}`}>{plan.details}</p>
-                  <div className="mt-5 space-y-2">
-                    {plan.features.map((feature) => (
-                      <div key={feature} className={`flex items-center gap-2 text-sm ${index === 1 ? 'text-white' : 'text-[#113b38]'}`}>
-                        <span className={`h-2 w-2 rounded-full ${index === 1 ? 'bg-[#a2d9c7]' : 'bg-[#0f4743]'}`} />
-                        {feature}
-                      </div>
-                    ))}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </motion.div>
-        </section>
-
-        <section className="section-shell py-8">
-          <div className="rounded-[34px] bg-[#113b38] px-6 py-7 text-[#f4e7d4] md:flex md:items-center md:justify-between md:gap-6 md:px-8">
-            <div className="max-w-2xl">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/55">Trust signals</p>
-              <h2 className="display-font mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-                Firsatlari kacirmayan ekipler, tek bir karar duzenini paylasir.
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-white/70">
-                Kampus kulüpleri, kariyer ofisleri ve kurucu ekipler ayni dilde konusunca sonuc daha az kacirilmis
-                deadline ve daha fazla tamamlanmis basvuru olur.
-              </p>
-            </div>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row md:mt-0">
-              <button
-                type="button"
-                onClick={hasProfile ? onGoToDashboard : onStartOnboarding}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] bg-[#f4e7d4] px-5 py-3 text-sm font-semibold text-[#113b38] transition hover:bg-white"
-              >
-                {primaryCtaLabel}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onViewAdmin}
-                className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] border border-white/15 bg-transparent px-5 py-3 text-sm font-semibold text-[#f4e7d4] transition hover:bg-white/8"
-              >
-                Kurucu paneli
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section className="section-shell py-12 lg:py-16">
-          <motion.div {...reveal} className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-            <div className="rounded-[34px] border border-[#d8c8ae] bg-white p-6">
-              <p className="kicker text-[#6a7771]">Frequently asked</p>
-              <h2 className="display-font mt-2 text-4xl font-bold tracking-[-0.05em] text-[#113b38] sm:text-5xl">
-                Sorulari cevaplayan, satisa hazir bir landing.
-              </h2>
-              <div className="mt-6 space-y-4">
-                {faqItems.map((faq, index) => (
-                  <div
-                    key={faq.question}
-                    className={`rounded-[24px] border px-4 py-4 ${
-                      index === 0 ? 'border-[#cdb89c] bg-[#fffaf3]' : 'border-[#e4d6c4] bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <h3 className="text-lg font-extrabold tracking-tight text-[#113b38]">{faq.question}</h3>
-                      <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-[#8da39b]" />
-                    </div>
-                    <p className="mt-3 max-w-2xl text-sm leading-7 text-[#5f706a]">{faq.answer}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <article className="overflow-hidden rounded-[34px] border border-[#d8c8ae] bg-[#f8f1e4] p-6 shadow-[0_24px_60px_rgba(28,49,45,0.08)]">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6a7771]">Final screen</p>
-                  <h3 className="display-font mt-2 text-3xl font-bold tracking-tight text-[#113b38]">
-                    Sell smarter, not harder.
-                  </h3>
-                </div>
-                <Radar className="h-6 w-6 text-[#0f4743]" />
-              </div>
-
-              <div className="mt-5 grid gap-4 sm:grid-cols-[0.95fr_1.05fr]">
-                <div className="rounded-[30px] bg-[#113b38] p-5 text-[#f4e7d4]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/58">Next action</p>
-                  <p className="mt-3 text-2xl font-extrabold tracking-tight">
-                    {hasProfile ? 'Dashboardu ac ve en iyi firsatlari gor.' : 'Profilini olustur ve ilk firsati sec.'}
-                  </p>
-                  <div className="mt-5 space-y-3">
-                    {[
-                      'GNO ve bolum gir',
-                      'Belge eksiklerini kontrol et',
-                      'Gunluk aksiyon sirasi olustur',
-                    ].map((item, index) => (
-                      <div key={item} className="flex items-center gap-3 rounded-[20px] bg-white/10 px-3 py-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f4e7d4] text-xs font-bold text-[#113b38]">
-                          {index + 1}
-                        </span>
-                        <p className="text-sm font-semibold text-white">{item}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-[30px] border border-[#d6c5ad] bg-white p-5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6a7771]">Featured preview</p>
-                  <div className="mt-4 space-y-3">
-                    {featuredOpps.slice(0, 3).map((opportunity) => {
-                      const risk = calculateRisk(opportunity.deadline);
-                      return (
-                        <button
-                          key={opportunity.id}
-                          type="button"
-                          onClick={() => onViewOpportunity(opportunity)}
-                          className="w-full rounded-[24px] border border-[#dfd1bd] bg-[#f8f4ec] p-4 text-left transition hover:-translate-y-0.5 hover:bg-white"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <span className={`status-pill ${getCategoryTone(opportunity.category)}`}>{opportunity.category}</span>
-                            <span className={`status-pill ${getRiskTone(risk.level)}`}>{risk.level}</span>
-                          </div>
-                          <h4 className="mt-3 text-lg font-extrabold tracking-tight text-[#113b38]">{opportunity.title}</h4>
-                          <div className="mt-3 flex items-center justify-between gap-3 text-xs font-semibold text-[#64726d]">
-                            <span className="inline-flex items-center gap-1.5">
-                              <Clock3 className="h-3.5 w-3.5" />
-                              {getDaysRemaining(opportunity.deadline)} gun
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <BriefcaseBusiness className="h-3.5 w-3.5" />
-                              {opportunity.careerImpact}/10 etki
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </article>
-          </motion.div>
-        </section>
-      </main>
-
-      <footer className="border-t border-[#d8c8ae] bg-[#f4e7d4] py-12">
-        <div className="section-shell flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="display-font text-xl font-bold text-[#113b38]">Firsat Kacirma Radari</p>
-            <p className="mt-2 max-w-lg text-sm leading-6 text-[#5f706a]">
-              Ogrenci tarafinda aksiyon kuyrugu, kurucu tarafinda registry ve watchtower, ayni urun mantiginda
-              bulusur.
+            <h1 className="display-font mt-5 text-[clamp(2.4rem,5.4vw,4.2rem)] font-bold leading-[1.04] tracking-[-0.03em] lb-ink lb-text-balance">
+              Fırsatları kaçırma,<br /><span className="text-[var(--lb-emerald)]">radarınla yakala.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-[1.07rem] leading-7 lb-ink-soft">
+              Burs, staj, hackathon ve yarışmaları profilinle eşleştir; en uygun ve en acil olanları tek fit / risk / öncelik puanıyla gör.
             </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={handlePrimaryCta} className="lb-btn lb-btn-primary text-base">
+                {primaryCtaLabel}<ArrowRight className="h-5 w-5" />
+              </button>
+              <a href="#how" className="lb-btn lb-btn-outline text-base">Nasıl çalışır</a>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+              {trustBadges.map((b) => (
+                <span key={b.label} className="inline-flex items-center gap-1.5 text-sm font-semibold lb-ink-soft">
+                  <b.icon className="h-4 w-4 text-[var(--lb-emerald)]" />{b.label}
+                </span>
+              ))}
+            </div>
+          </motion.div>
+
+          {/* Right: radar scope + floating card */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.8, delay: 0.15 }}
+            className="relative flex items-center justify-center"
+          >
+            <div className="relative h-[300px] w-[300px] sm:h-[340px] sm:w-[340px]">
+              <div className="absolute inset-0 rounded-full border border-[rgba(11,61,63,0.14)]" />
+              <div className="absolute inset-[18%] rounded-full border border-[rgba(11,61,63,0.12)]" />
+              <div className="absolute inset-[36%] rounded-full border border-[rgba(11,61,63,0.10)]" />
+              <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[rgba(11,61,63,0.08)]" />
+              <div className="absolute top-1/2 left-0 h-px w-full -translate-y-1/2 bg-[rgba(11,61,63,0.08)]" />
+
+              {/* Pulse rings — signature detail */}
+              <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2">
+                <div className="lb-pulse-ring inset-0" />
+                <div className="lb-pulse-ring lb-pulse-ring--2 inset-0" />
+                <div className="lb-pulse-ring lb-pulse-ring--3 inset-0" />
+              </div>
+              {/* Sweeping radar line */}
+              <div className="lb-radar-sweep absolute inset-0">
+                <div className="absolute left-1/2 top-1/2 h-1/2 w-px origin-top" style={{ background: 'linear-gradient(180deg, var(--lb-emerald), transparent)' }} />
+              </div>
+              {/* Blips */}
+              <span className="absolute left-[64%] top-[30%] flex h-3 w-3 rounded-full bg-[var(--lb-emerald)] shadow-[0_0_0_4px_rgba(15,169,104,0.18)]" />
+              <span className="absolute left-[28%] top-[58%] flex h-2.5 w-2.5 rounded-full bg-[var(--lb-warning)] shadow-[0_0_0_4px_rgba(245,165,36,0.18)]" />
+              <span className="absolute left-[72%] top-[64%] flex h-2.5 w-2.5 rounded-full bg-[var(--lb-signal)] shadow-[0_0_0_4px_rgba(184,242,62,0.22)]" />
+              {/* Center node */}
+              <div className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--lb-ink)] text-[var(--lb-bg-lime)] shadow-[0_8px_24px_rgba(11,61,63,0.28)]">
+                <Radar className="h-6 w-6" />
+              </div>
+            </div>
+
+            {/* Floating live opportunity card */}
+            {previewMock && (
+              <motion.button
+                type="button"
+                onClick={() => { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); }}
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.5 }}
+                className="lb-card absolute -bottom-4 -left-2 w-[260px] p-4 text-left sm:-left-6"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="lb-pill lb-pill-emerald">Canlı</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold lb-muted">
+                    <Clock3 className="h-3.5 w-3.5" />{getDaysRemaining(previewMock.deadline)} gün
+                  </span>
+                </div>
+                <p className="mt-2.5 line-clamp-2 text-sm font-extrabold leading-snug lb-ink">{previewMock.opportunityName}</p>
+                <p className="mt-1 text-xs font-semibold lb-muted">{previewMock.organization}</p>
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="flex-1">
+                    <p className="text-[0.65rem] font-bold uppercase tracking-wide lb-muted">Fit</p>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--lb-surface-tint)]">
+                      <div className="h-full rounded-full bg-[var(--lb-emerald)]" style={{ width: `${previewMock.fitScore}%` }} />
+                    </div>
+                  </div>
+                  <span className="display-font text-lg font-bold lb-ink">%{previewMock.fitScore}</span>
+                </div>
+              </motion.button>
+            )}
+          </motion.div>
+        </div>
+      </section>
+
+
+      {/* STATS BAR */}
+      <section className="lb-shell -mt-6 relative z-10">
+        <motion.div {...reveal} className="lb-card grid grid-cols-2 divide-y divide-[var(--lb-stroke)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          {[
+            { label: 'Aktif fırsat', value: heroStats[0].value, icon: Target },
+            { label: 'Acil deadline', value: heroStats[1].value, icon: Clock3 },
+            { label: 'Aktif öğrenci', value: '12.4K+', icon: GraduationCap },
+            { label: 'Kaçırılan azaldı', value: '%63', icon: TrendingUp },
+          ].map((stat) => (
+            <div key={stat.label} className="flex items-center gap-3 p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[var(--lb-bg-lime-soft)] text-[var(--lb-emerald)]">
+                <stat.icon className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="display-font text-2xl font-bold leading-none lb-ink">{stat.value}</p>
+                <p className="mt-1 text-xs font-semibold lb-muted">{stat.label}</p>
+              </div>
+            </div>
+          ))}
+        </motion.div>
+      </section>
+
+
+      {/* HOW IT WORKS */}
+      <section id="how" className="lb-shell py-16 md:py-24">
+        <motion.div {...reveal} className="text-center">
+          <span className="lb-kicker">Nasıl çalışır</span>
+          <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+            3 adımda radar zaman çizelgesi
+          </h2>
+          <p className="mx-auto mt-3 max-w-lg text-base lb-ink-soft">Profilini bir kez kur, gerisini radar halleder.</p>
+        </motion.div>
+        <div className="relative mt-10 grid gap-5 md:grid-cols-3">
+          {workflowSteps.map((step, index) => (
+            <motion.article key={step.title} {...reveal} transition={{ ...reveal.transition, delay: index * 0.1 }} className="lb-card relative p-6">
+              <span className="absolute -top-3 left-6 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--lb-emerald)] text-xs font-bold text-white shadow-[0_4px_12px_rgba(15,169,104,0.3)]">
+                {index + 1}
+              </span>
+              <div className="flex h-12 w-12 items-center justify-center rounded-[16px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
+                <step.icon className="h-6 w-6" />
+              </div>
+              <h3 className="mt-4 text-lg font-extrabold tracking-tight lb-ink">{step.title}</h3>
+              <p className="mt-2 text-sm leading-6 lb-ink-soft">{step.body}</p>
+            </motion.article>
+          ))}
+        </div>
+      </section>
+
+
+      {/* PRODUCT PREVIEW */}
+      <section className="bg-[var(--lb-surface-tint)] py-16 md:py-24">
+        <motion.div {...reveal} className="lb-shell mx-auto max-w-4xl">
+          <div className="text-center">
+            <span className="lb-kicker">Ürün önizlemesi</span>
+            <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+              Tek kartta net karar sinyali
+            </h2>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <button
-              type="button"
-              onClick={onViewAdmin}
-              className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] border border-[#113b38]/20 bg-white px-5 py-3 text-sm font-semibold text-[#113b38] transition hover:bg-[#fff8ef]"
+          {previewMock && (
+            <article
+              role="button" tabIndex={0}
+              onClick={() => { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); } }}
+              className="lb-card mt-7 cursor-pointer p-6 transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(15,169,104,0.4)]"
             >
-              Kurucu paneli
-            </button>
-            <button
-              type="button"
-              onClick={hasProfile ? onGoToDashboard : onStartOnboarding}
-              className="inline-flex items-center justify-center gap-2 rounded-[var(--radar-radius-btn)] bg-[#113b38] px-5 py-3 text-sm font-semibold text-[#f4e7d4] transition hover:bg-[#0b2d2b]"
-            >
-              {primaryCtaLabel}
-              <ArrowRight className="h-4 w-4" />
-            </button>
+              <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                <div className="space-y-2.5">
+                  <span className="lb-pill lb-pill-lime">Fırsat kartı</span>
+                  <h3 className="text-xl font-extrabold tracking-tight lb-ink">{previewMock.opportunityName}</h3>
+                  <p className="text-sm font-semibold lb-ink-soft">{previewMock.organization}</p>
+                  <span className="lb-pill lb-pill-neutral">
+                    <Clock3 className="h-3.5 w-3.5" />Son başvuru: {new Date(previewMock.deadline).toLocaleDateString('tr-TR')}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center gap-5">
+                    <div className="relative flex h-20 w-20 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--lb-emerald) ${previewMock.fitScore * 3.6}deg, var(--lb-surface-tint) 0deg)` }}>
+                      <div className="absolute inset-[6px] flex items-center justify-center rounded-full bg-white">
+                        <span className="display-font text-xl font-bold lb-ink">%{previewMock.fitScore}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide lb-muted">Fit skoru</p>
+                      <p className="mt-1 max-w-[10rem] text-sm font-semibold lb-ink-soft">Bölüm, GNO ve beceri uyumu</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className={`lb-pill ${riskBadgeTone(previewMock.riskScore)}`}>Risk: {previewMock.riskLevel} ({previewMock.riskScore})</span>
+                    <span className="lb-pill lb-pill-neutral"><TrendingUp className="h-3.5 w-3.5" />Etki: {previewMock.careerImpactScore}</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+          )}
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredOpps.slice(0, 3).map((opportunity) => {
+              const fitScore = calcFitScore(MOCK_PREVIEW_STUDENT, opportunity);
+              const remainingDays = getDaysRemaining(opportunity.deadline);
+              return (
+                <button key={opportunity.id} type="button" onClick={() => onViewOpportunity(opportunity)} className="lb-card p-4 text-left transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)]">
+                  <div className="flex items-center justify-between">
+                    <span className={`lb-pill ${categoryTone(opportunity.category)}`}>{opportunity.category}</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold lb-muted"><Clock3 className="h-3.5 w-3.5" />{remainingDays} gün</span>
+                  </div>
+                  <h3 className="mt-3 line-clamp-2 text-sm font-extrabold leading-snug lb-ink">{opportunity.title}</h3>
+                  <p className="mt-1 text-xs font-semibold lb-muted">{opportunity.organization ?? opportunity.company}</p>
+                  <div className="mt-3 flex items-center gap-2"><Radar className="h-3.5 w-3.5 text-[var(--lb-emerald)]" /><span className="text-xs font-bold lb-ink-soft">Fit %{fitScore}</span></div>
+                </button>
+              );
+            })}
+          </div>
+        </motion.div>
+      </section>
+
+
+      {/* SOURCE HEALTH */}
+      <section className="lb-shell py-16 md:py-24">
+        <motion.div {...reveal} className="text-center">
+          <span className="lb-kicker">Kaynak sağlığı</span>
+          <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+            Radar sürekli tarıyor
+          </h2>
+          <p className="mx-auto mt-3 max-w-lg text-base lb-ink-soft">Resmî kaynaklar, RSS ve scraper'lar dakikalar içinde güncellenir.</p>
+        </motion.div>
+        <motion.div {...reveal} className="mt-9 grid gap-4 sm:grid-cols-2">
+          {PLATFORM_SOURCES.map((src) => (
+            <div key={src.id} className="lb-card flex items-center justify-between gap-4 p-5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="lb-dot" style={{ background: sourceDotColor(src.status) }} />
+                  <p className="truncate text-sm font-extrabold lb-ink">{src.name}</p>
+                </div>
+                <p className="mt-1.5 truncate text-xs font-semibold lb-muted">{src.notes}</p>
+                <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.7rem] font-semibold lb-muted">
+                  <span>{src.cadence}</span><span>{src.latencyMs}ms</span><span>+{src.recordsToday} kayıt</span>
+                </div>
+              </div>
+              <span className={`lb-pill ${sourceStatusTone(src.status)} shrink-0`}>
+                {src.status === 'healthy' ? 'Sağlıklı' : src.status === 'degraded' ? 'Yavaş' : 'Çevrimdışı'}
+              </span>
+            </div>
+          ))}
+        </motion.div>
+      </section>
+
+
+      {/* FAQ */}
+      <section className="bg-[var(--lb-surface-tint)] py-16 md:py-24">
+        <motion.div {...reveal} className="lb-shell max-w-3xl">
+          <div className="text-center">
+            <span className="lb-kicker">SSS</span>
+            <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+              Sık sorulan sorular
+            </h2>
+          </div>
+          <div className="mt-8 space-y-3">
+            {faqItems.slice(0, 5).map((faq, index) => (
+              <div key={faq.question} className={`rounded-[var(--lb-radius-card)] border p-5 transition ${openFaqIndex === index ? 'border-[rgba(15,169,104,0.28)] bg-white shadow-[var(--lb-shadow)]' : 'border-[var(--lb-stroke)] bg-white'}`}>
+                <button type="button" onClick={() => setOpenFaqIndex((prev) => (prev === index ? -1 : index))} className="flex w-full items-start justify-between gap-4 text-left">
+                  <h3 className="text-base font-extrabold tracking-tight lb-ink">{faq.question}</h3>
+                  <ChevronDown className={`mt-0.5 h-5 w-5 shrink-0 lb-muted transition-transform ${openFaqIndex === index ? 'rotate-180 text-[var(--lb-emerald)]' : ''}`} />
+                </button>
+                {openFaqIndex === index && <p className="mt-3 max-w-2xl text-sm leading-7 lb-ink-soft">{faq.answer}</p>}
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      </section>
+
+
+      {/* CLOSING CTA */}
+      <section className="lb-shell py-16 md:py-24">
+        <motion.div {...reveal} className="lb-card-lime relative overflow-hidden px-6 py-10 md:flex md:items-center md:justify-between md:gap-8 md:px-10 md:py-12">
+          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[rgba(184,242,62,0.35)] blur-2xl" />
+          <div className="relative max-w-xl">
+            <span className="lb-pill lb-pill-lime">Kapanış</span>
+            <h2 className="display-font mt-3 text-[clamp(1.6rem,3vw,2.2rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+              Fırsatları erkenden yakalamak için hemen başla.
+            </h2>
+          </div>
+          <button type="button" onClick={handlePrimaryCta} className="lb-btn lb-btn-primary relative mt-5 text-base md:mt-0">
+            {primaryCtaLabel}<ArrowRight className="h-5 w-5" />
+          </button>
+        </motion.div>
+      </section>
+
+      {/* FOOTER */}
+      <footer className="border-t border-[var(--lb-stroke)] bg-[var(--lb-bg)] py-10">
+        <div className="lb-shell space-y-8">
+          <div className="grid gap-8 text-sm md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]"><Radar className="h-5 w-5" /></div>
+                <p className="display-font text-base font-bold lb-ink">Fırsat Kaçırma Radarı</p>
+              </div>
+              <p className="mt-3 max-w-xs lb-muted">Öğrenciler için fırsat takibi ve karar destek aracı. Hiçbir fırsat kaçmasın.</p>
+            </div>
+
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.1em] lb-ink">Fırsatlar</p>
+              <div className="mt-3 space-y-2">
+                {CATEGORY_NAV_ORDER.map((key) => (
+                  <button key={key} type="button" onClick={() => onOpenCategory(key)} className="block text-left lb-muted transition hover:text-[var(--lb-ink)]">
+                    {CATEGORY_META[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.1em] lb-ink">Şirket</p>
+              <div className="mt-3 space-y-2">
+                <a href="#" className="block lb-muted transition hover:text-[var(--lb-ink)]">Hakkımızda</a>
+                <a href="#" className="block lb-muted transition hover:text-[var(--lb-ink)]">İletişim</a>
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.1em] lb-ink">Yasal</p>
+              <div className="mt-3 space-y-2">
+                <a href="#" className="block lb-muted transition hover:text-[var(--lb-ink)]">Gizlilik</a>
+                <a href="#" className="block lb-muted transition hover:text-[var(--lb-ink)]">Kullanım Şartları</a>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col gap-4 border-t border-[var(--lb-stroke)] pt-5 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-5">
+              <a href="#" className="lb-muted transition hover:text-[var(--lb-ink)]">Github</a>
+              <a href="#" className="lb-muted transition hover:text-[var(--lb-ink)]">LinkedIn</a>
+              <a href="#" className="lb-muted transition hover:text-[var(--lb-ink)]">Instagram</a>
+            </div>
+            <p className="lb-muted">© {new Date().getFullYear()} Fırsat Kaçırma Radarı. Tüm hakları saklıdır.</p>
           </div>
         </div>
       </footer>
     </div>
   );
 }
+

@@ -270,5 +270,65 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     difficulty: 'Kolay',
     careerImpact: 6,
     aiBrief: '• NLP temellerini ve modern transformer yapılarını öğretir.\n• Kısa süreli (3 gün) yoğun pratik bootcamp.\n• Eğitim sonunda tamamlanan proje reposuna göre akredite sertifika düzenlenir.\n• Giriş seviyesindeki veri meraklıları için uygundur.'
+  },
+  {
+    id: 'opp-9',
+    title: 'Patika.dev Full-Stack Bootcamp 2026 (İş Garantili)',
+    company: 'Patika.dev & ACME Holding',
+    category: 'sertifika',
+    source: 'Patika.dev Açık İlanlar',
+    deadline: '2026-07-28', // 16 days remaining
+    isOnline: true,
+    location: 'Uzaktan / Hibrit (İstanbul kapanış)',
+    description: 'React, Node.js ve veritabanı temellerini 14 haftada işe hazır seviyede işleyen, mentor eşliğinde ilerlenen yoğun bootcamp. Mezunlar; başarı kriterlerini karşıladığı takdirde partner teknoloji şirketlerinde doğrudan mülakata yönlendirilir.',
+    originalUrl: 'https://patika.dev/',
+    requiredDepartments: ['Bilgisayar Mühendisliği', 'Yönetim Bilişim Sistemleri', 'Yazılım Mühendisliği', 'Veri Bilimi'],
+    requiredYears: [2, 3, 4],
+    minGPA: 2.2,
+    requiredSkills: ['javascript', 'react', 'git_github', 'html_css', 'problem_cozme'],
+    requiredDocuments: ['cv', 'motivasyon_mektubu'],
+    difficulty: 'Orta',
+    careerImpact: 8,
+    aiBrief: '• 14 haftalık mentorlu full-stack programı.\n• Haftalık canlı ders + bireysel proje yükümlülüğü.\n• Başarı kriterleri: minimum %80 devamlılık ve bitirme projesi.\n• İş garantisi: kabul sonrası partner mülakat yönlendirmesi.'
+  },
+  {
+    id: 'opp-10',
+    title: 'Google Developer Groups DevFest Türkiye 2026',
+    company: 'GDG Türkiye',
+    category: 'akademik',
+    source: 'GDG Meetup Duyuruları',
+    deadline: '2026-08-15', // 34 days remaining
+    isOnline: false,
+    location: 'İstanbul Teknopark, İstanbul',
+    description: 'Yapay zekâ, cloud ve web teknolojilerinde uzman konuşmacıları bir araya getiren, workshop\'lar ve network oturumlarıyla günlük geliştirici topluluğu buluşması. Öğrencilere ücretsiz kontenjan ayrılmıştır; katılım sertifikası verilir.',
+    originalUrl: 'https://gdg.community.dev/',
+    requiredDepartments: [],
+    requiredYears: [1, 2, 3, 4],
+    minGPA: 0.0,
+    requiredSkills: [],
+    requiredDocuments: ['cv'],
+    difficulty: 'Kolay',
+    careerImpact: 5,
+    aiBrief: '• Tek gün, çok paralel oturum ve workshop.\n• Öğrenci kontenjanı ücretsiz; önceden kayıt zorunlu.\n• Katılım sertifikası + network fırsatı.\n• Konuşmacılara canlı soru için GDG etiketiyle başvur.'
+  },
+  {
+    id: 'opp-11',
+    title: 'Garaj DevOps Hackathon 2026',
+    company: 'Garaj Teknoloji Topluluğu',
+    category: 'hackathon',
+    source: 'Garaj Topluluk İlanları',
+    deadline: '2026-08-05', // 24 days remaining
+    isOnline: true,
+    location: 'Uzaktan / Final İstanbul',
+    description: 'CI/CD, container orkestrasyon ve bulut altyapı temalı 36 saatlik hackathon. Takımlar; verilen altyapı senaryosu üzerinde otomasyon çözümü geliştirir. Dereceye giren takımlara bulut kredisi ve staj mülakatı hakkı tanınır.',
+    originalUrl: 'https://garaj.io/',
+    requiredDepartments: ['Bilgisayar Mühendisliği', 'Yazılım Mühendisliği', 'Yönetim Bilişim Sistemleri'],
+    requiredYears: [2, 3, 4],
+    minGPA: 2.5,
+    requiredSkills: ['git_github', 'linux_bash', 'docker', 'problem_cozme', 'takim_calismasi'],
+    requiredDocuments: ['cv', 'portfolio'],
+    difficulty: 'Zor',
+    careerImpact: 9,
+    aiBrief: '• 36 saatlik DevOps odaklı kodlama maratonu.\n• Takım: 2–4 kişi, en az 1 bulut deneyimli üye önerilir.\n• Dereceye girenlere bulut kredisi + staj mülakatı.\n• Hazır boilerplate (Terraform/Helm) işini hızlandırır.'
   }
 ];

@@ -100,3 +100,30 @@ export interface AgentSnapshot {
   lastRun: string;
   nextRun: string;
 }
+
+/* ── v2.0: Fırsat Portalı + Auth tipleri ── */
+
+/** Navbar'daki 5 kategori portalı anahtarı. */
+export type CategoryKey = 'hackathon' | 'burs' | 'staj' | 'bootcamp' | 'etkinlik';
+
+/** Kategori portallarına erişmek için doldurulan kayıt formu (Supabase'e yazılır). */
+export interface CategoryRegistration {
+  id: string;
+  category: CategoryKey;
+  fullName: string;
+  email: string;
+  university: string;
+  department: string;
+  year: string;
+  consent: boolean;
+  createdAt: string; // ISO timestamp
+}
+
+/** Authenticated kullanıcı (Clerk / local mock ortak arayüz). */
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  avatarUrl: string | null;
+  provider: 'google' | 'email' | 'mock';
+}

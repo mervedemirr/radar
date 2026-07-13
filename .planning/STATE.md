@@ -5,14 +5,15 @@
 See: .planning/PROJECT.md (updated 2026-07-08)
 
 **Core value:** Öğrencinin anlık durumu, uygunluğu ve acil fırsatları tek bir yerde, net bir fit/risk/öncelik skoru ile sunarak fırsat kaçırılmasını engellemek.
-**Current focus:** Phase 1: Tasarım Sistemi & Renk Belirteçleri (Tokens) Entegrasyonu
+**Current focus:** v2.0 Phase 03 — Portal Cila + Dashboard Yeniden Tasarımı (Komuta Merkezi)
 
 ## Current Position
 
-Phase: 1 of 5 (Tasarım Sistemi & Renk Belirteçleri (Tokens) Entegrasyonu)
+Milestone: v5.0 Akış Düzeltmeleri + Bio + Dashboard Zenginleştirme + Landing Haber
+Phase: 1 of 4 (Auth/apply akış düzeltmeleri + Clerk pekiştirme)
 Plan: 1 of 1 in current phase
-Status: Completed
-Last activity: 2026-07-08 — Phase 1 tokens updated and verified
+Status: In Progress
+Last activity: 2026-07-13 — CategoryPortal cila ("Kayıt Ol" butonu, ~42 buğulu marka, üye görünümünde sola-akan marka marquee) + AuthDashboard yeniden tasarım (sidebar shell + 5 sekme + "Başvurularım") + App.tsx applications wiring, build verified
 
 Progress: [██████████] 100%
 
@@ -46,7 +47,7 @@ Progress: [██████████] 100%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- [Phase 1]: Görsel Tema Seçimi: Sauce Labs (Derin orman yeşili zemin, mint-yeşili detaylar, teknik komut merkezi)
+- [Phase 2]: Görsel Tema Pivot: GoingT Bright Youth (lime canvas + deep teal ink + pill buttons + spacious + subtle shadow) — Sauce Labs koyu tema superseded. Refero: GoingT (styles) + Gumroad (styles) + Runey (screens)
 
 ### Pending Todos
 

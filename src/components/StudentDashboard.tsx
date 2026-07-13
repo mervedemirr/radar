@@ -35,7 +35,6 @@ import {
   Sparkles,
   Target,
   TrendingUp,
-  Wrench,
 } from 'lucide-react';
 
 interface StudentDashboardProps {
@@ -46,7 +45,6 @@ interface StudentDashboardProps {
   onUpdateAppStatus: (oppId: string, status: 'applied' | 'preparing' | 'saved') => void;
   onViewOpportunity: (opp: Opportunity) => void;
   onLogout: () => void;
-  onOpenAdmin: () => void;
 }
 
 type DashboardTab = 'overview' | 'pipeline' | 'skill_gap' | 'assistant';
@@ -72,7 +70,6 @@ export default function StudentDashboard({
   onUpdateAppStatus,
   onViewOpportunity,
   onLogout,
-  onOpenAdmin,
 }: StudentDashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [pipelineQuery, setPipelineQuery] = useState('');
@@ -457,9 +454,6 @@ export default function StudentDashboard({
               <Database className="h-4 w-4 text-[var(--radar-accent)]" />
               <h3 className="text-lg font-extrabold text-white">Source health</h3>
             </div>
-            <button type="button" onClick={onOpenAdmin} className="button-secondary px-3 py-2 text-xs">
-              Registry ac
-            </button>
           </div>
           <div className="mt-5 space-y-3">
             {PLATFORM_SOURCES.map((source) => (
@@ -763,10 +757,6 @@ export default function StudentDashboard({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onOpenAdmin} className="button-secondary px-4 py-2 text-xs">
-              <Wrench className="h-4 w-4" />
-              Kurucu paneli
-            </button>
             <button type="button" onClick={onLogout} className="button-secondary px-4 py-2 text-xs">
               <LogOut className="h-4 w-4" />
               Cikis
