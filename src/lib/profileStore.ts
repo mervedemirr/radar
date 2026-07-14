@@ -1,6 +1,7 @@
 import { CATEGORY_META } from '../data/categories';
 import type { CategoryKey, Opportunity, StudentProfile } from '../types';
 import { calcFitScore, getDaysRemaining } from '../utils/scoring';
+import { saveProfileRemote } from './serverApi';
 
 /**
  * Öğrenci uygulama profili — giriş yapmış kullanıcının düzenlenebilir profili.
@@ -56,9 +57,12 @@ export function loadProfile(email?: string | null): StudentAppProfile | null {
 }
 
 export function saveProfile(email: string, profile: StudentAppProfile): void {
-  localStorage.setItem(
-    PROFILE_PREFIX + email,
-    JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }),
+  const withTs = { ...profile, updatedAt: new Date().toISOString() };
+  localStorage.setItem(PROFILE_PREFIX + email, JSON.stringify(withTs));
+  // Fire-and-forget: Supabase'e de yaz (Clerk token üzerinden server proxy).
+  // UI anında localStorage'dan okur; server sync arka planda olur.
+  void saveProfileRemote(withTs).catch((e) =>
+    console.warn('[profileStore] Supabase sync hatası:', e?.message ?? e),
   );
 }
 
@@ -100,7 +104,12 @@ export interface Prediction {
   blurb: string;
 }
 
-function toStudentProfile(p: StudentAppProfile): StudentProfile {
+export function toStudentProfile(p: StudentAppProfile | null | undefined): StudentProfile | null {
+  if (!p) return null;
+  return toStudentProfileInner(p);
+}
+
+function toStudentProfileInner(p: StudentAppProfile): StudentProfile {
   return {
     name: p.fullName || 'Öğrenci',
     university: p.university || '—',

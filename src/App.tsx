@@ -8,11 +8,13 @@ import OpportunityDetails from './components/OpportunityDetails';
 import AdminPanel from './components/AdminPanel';
 import LoginPage from './components/LoginPage';
 import CategoryPortal from './components/CategoryPortal';
-import AuthDashboard from './components/AuthDashboard';
+import AuthDashboard, { type DashTab } from './components/AuthDashboard';
 import ProfileSettings from './components/ProfileSettings';
 import ChatWidget from './components/ChatWidget';
+import AllOpportunities from './components/AllOpportunities';
 import { useAuth } from './lib/auth';
 import { promotePendingProfile, loadProfile, type StudentAppProfile } from './lib/profileStore';
+import { fetchApplications, saveApplicationRemote, deleteApplicationRemote, syncUserRemote } from './lib/serverApi';
 import type { CategoryKey } from './types';
 
 function ProfilePlaceholder({
@@ -44,13 +46,16 @@ export default function App() {
   const [applications, setApplications] = useState<ApplicationTracking[]>([]);
   
   // Navigation State
-  const [currentView, setCurrentView] = useState<'landing' | 'onboarding' | 'dashboard' | 'profile' | 'login' | 'category' | 'auth-dashboard' | 'profile-settings'>('landing');
+  const [currentView, setCurrentView] = useState<'landing' | 'onboarding' | 'dashboard' | 'profile' | 'login' | 'category' | 'auth-dashboard' | 'profile-settings' | 'all-opportunities'>('landing');
   const [activeCategory, setActiveCategory] = useState<CategoryKey>('hackathon');
-  const { user: authUser, isSignedIn, signOut: authSignOut } = useAuth();
+  const { user: authUser, isSignedIn, signOut: authSignOut, isAdmin } = useAuth();
   
   // Detail views and overlays
   const [selectedOpportunity, setSelectedOpportunity] = useState<Opportunity | null>(null);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  
+  // Track visited opportunities for "Aktivitelerim" dashboard tab
+  const [visitedIds, setVisitedIds] = useState<string[]>([]);
 
   // v5.0 — Modal için gerçek üye profilinden StudentProfile türet (uygunluk % doğru olsun)
   const modalStudent = useMemo(() => {
@@ -123,7 +128,47 @@ export default function App() {
         setApplications([]);
       }
     }
+
+    // Load visited opportunity history
+    const savedVisited = localStorage.getItem('dss_radar_visited');
+    if (savedVisited) {
+      try {
+        setVisitedIds(JSON.parse(savedVisited));
+      } catch (err) {
+        setVisitedIds([]);
+      }
+    }
   }, []);
+
+  // Clerk login olunca: kullanıcıyı Supabase users tablosuna sync et
+  // (giriş işlemi Supabase'de görünsün) + applications yükle.
+  useEffect(() => {
+    if (!isSignedIn || !authUser) return;
+    let cancelled = false;
+    (async () => {
+      // 1) Kullanıcı kaydını Supabase'e yaz (her girişte)
+      try {
+        await syncUserRemote({
+          email: authUser.email,
+          fullName: authUser.fullName,
+          avatarUrl: authUser.avatarUrl,
+          role: authUser.role,
+        });
+      } catch (e) {
+        console.warn('[app] kullanıcı sync hatası:', e?.message ?? e);
+      }
+      // 2) Kayıtlı applications'ları yükle
+      try {
+        const remote = await fetchApplications();
+        if (cancelled || remote.length === 0) return;
+        setApplications(remote);
+        localStorage.setItem('dss_radar_applications', JSON.stringify(remote));
+      } catch (e) {
+        console.warn('[app] applications yüklenemedi:', e?.message ?? e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isSignedIn, authUser?.id]);
 
   // 3. Sync State mutations to localStorage
   const saveStudentProfile = (profile: StudentProfile) => {
@@ -138,14 +183,45 @@ export default function App() {
 
   // v2.0 — Auth-driven navigation
   const [authReturnView, setAuthReturnView] = useState<'auth-dashboard' | 'category'>('auth-dashboard');
+  const [dashInitialTab, setDashInitialTab] = useState<DashTab>('basvurularim');
+  const [allOppsOrigin, setAllOppsOrigin] = useState<'landing' | 'auth-dashboard'>('landing');
   const handleGoToLogin = () => setCurrentView('login');
   const handleLoginFromPortal = () => {
     setAuthReturnView('category');
     setCurrentView('login');
   };
+  // Normal dashboard girişi: sekmeyi varsayılana döndür (profil sekmesi yapışkan kalmasın).
+  const handleGoToDashboard = () => {
+    setDashInitialTab('basvurularim');
+    setCurrentView('auth-dashboard');
+  };
   const handleOpenCategory = (category: CategoryKey) => {
     setActiveCategory(category);
     setCurrentView('category');
+  };
+  // "Tüm Fırsatlar" hem landing'den hem dashboard'dan açılıyor; "Geri" geldiği yere dönsün.
+  const handleOpenAllOpportunities = (origin: 'landing' | 'auth-dashboard' = 'landing') => {
+    setAllOppsOrigin(origin);
+    setCurrentView('all-opportunities');
+  };
+  // "Tüm Fırsatlar" → Profili Düzenle: Dashboard'un Profil sekmesine götür.
+  // Üye değilse önce login, sonra aynı sekmeye düş.
+  const handleOpenDashboardProfile = () => {
+    setDashInitialTab('profil');
+    if (!isSignedIn) {
+      setAuthReturnView('auth-dashboard');
+      setCurrentView('login');
+      return;
+    }
+    setCurrentView('auth-dashboard');
+  };
+  const handleViewOpportunity = (opp: Opportunity) => {
+    setSelectedOpportunity(opp);
+    setVisitedIds((prev) => {
+      const next = prev.includes(opp.id) ? prev : [opp.id, ...prev];
+      localStorage.setItem('dss_radar_visited', JSON.stringify(next));
+      return next;
+    });
   };
   const handleAuthed = () => {
     // Pending profili (kayıt formundan) login olan kullanıcının email'ine taşı
@@ -173,8 +249,10 @@ export default function App() {
     if (window.confirm("Profili temizlemek ve çıkış yapmak istiyor musunuz? Girdiğiniz tüm GNO ve yetkinlikler silinecektir.")) {
       localStorage.removeItem('dss_radar_student');
       localStorage.removeItem('dss_radar_applications');
+      localStorage.removeItem('dss_radar_visited');
       setStudent(null);
       setApplications([]);
+      setVisitedIds([]);
       setCurrentView('landing');
     }
   };
@@ -197,10 +275,13 @@ export default function App() {
       const cleanedApps = applications.filter(a => a.opportunityId !== oppId);
       setApplications(cleanedApps);
       localStorage.setItem('dss_radar_applications', JSON.stringify(cleanedApps));
+      const cleanedVisited = visitedIds.filter(id => id !== oppId);
+      setVisitedIds(cleanedVisited);
+      localStorage.setItem('dss_radar_visited', JSON.stringify(cleanedVisited));
     }
   };
 
-  // Add/remove bookmarks (Student action)
+  // Add/remove bookmarks (Student action) → Supabase + localStorage
   const handleToggleSaveOpportunity = (oppId: string) => {
     const exists = applications.find(a => a.opportunityId === oppId);
     let updated: ApplicationTracking[] = [];
@@ -209,11 +290,11 @@ export default function App() {
       // Remove it if it is just "saved"
       if (exists.status === 'saved') {
         updated = applications.filter(a => a.opportunityId !== oppId);
+        void deleteApplicationRemote(oppId).catch((e) => console.warn('[app] delete sync:', e?.message ?? e));
       } else {
         // Toggle state sequence to saved
-        updated = applications.map(a => 
-          a.opportunityId === oppId ? { ...a, status: 'saved' as const } : a
-        );
+        updated = applications.map(a => a.opportunityId === oppId ? { ...a, status: 'saved' as const } : a);
+        void saveApplicationRemote(oppId, 'saved').catch((e) => console.warn('[app] save sync:', e?.message ?? e));
       }
     } else {
       // Add first entry in tracking index
@@ -224,16 +305,18 @@ export default function App() {
         documentProgress: {}
       };
       updated = [...applications, newTrack];
+      void saveApplicationRemote(oppId, 'saved').catch((e) => console.warn('[app] save sync:', e?.message ?? e));
     }
 
     setApplications(updated);
     localStorage.setItem('dss_radar_applications', JSON.stringify(updated));
   };
 
-  // Update specific status preparing/applied
+  // Update specific status preparing/applied → Supabase + localStorage
   const handleUpdateAppStatus = (oppId: string, status: 'applied' | 'preparing' | 'saved') => {
     const exists = applications.find(a => a.opportunityId === oppId);
     let updated: ApplicationTracking[] = [];
+    const today = new Date().toISOString().split('T')[0];
 
     if (exists) {
       updated = applications.map(a => 
@@ -241,7 +324,7 @@ export default function App() {
           ? { 
               ...a, 
               status, 
-              appliedAt: status === 'applied' ? new Date().toISOString().split('T')[0] : a.appliedAt 
+              appliedAt: status === 'applied' ? today : a.appliedAt 
             } 
           : a
       );
@@ -249,8 +332,8 @@ export default function App() {
       const newTrack: ApplicationTracking = {
         opportunityId: oppId,
         status,
-        savedAt: new Date().toISOString().split('T')[0],
-        appliedAt: status === 'applied' ? new Date().toISOString().split('T')[0] : undefined,
+        savedAt: today,
+        appliedAt: status === 'applied' ? today : undefined,
         documentProgress: {}
       };
       updated = [...applications, newTrack];
@@ -258,6 +341,9 @@ export default function App() {
 
     setApplications(updated);
     localStorage.setItem('dss_radar_applications', JSON.stringify(updated));
+    void saveApplicationRemote(oppId, status, status === 'applied' ? today : undefined).catch((e) =>
+      console.warn('[app] status sync:', e?.message ?? e),
+    );
   };
 
   return (
@@ -271,18 +357,19 @@ export default function App() {
         <LandingPage
           opportunities={opportunities}
           onStartOnboarding={() => setCurrentView('onboarding')}
-          onViewOpportunity={(opp) => setSelectedOpportunity(opp)}
-          onGoToDashboard={() => setCurrentView('auth-dashboard')}
+          onViewOpportunity={handleViewOpportunity}
+          onGoToDashboard={handleGoToDashboard}
           onGoToProfile={() => setCurrentView('profile-settings')}
           onLogin={handleGoToLogin}
           onLogout={handleLandingLogout}
           onOpenCategory={handleOpenCategory}
+          onOpenAllOpportunities={() => handleOpenAllOpportunities('landing')}
           hasProfile={!!student?.completedOnboarding}
         />
       )}
 
       {currentView === 'login' && (
-        <LoginPage onBack={() => setCurrentView('landing')} onAuthed={handleAuthed} />
+        <LoginPage onBack={() => setCurrentView('landing')} />
       )}
 
       {currentView === 'category' && (
@@ -295,8 +382,8 @@ export default function App() {
           onOpenCategory={handleOpenCategory}
           onLogin={handleLoginFromPortal}
           onAuthed={handleAuthed}
-          onGoToDashboard={() => setCurrentView('auth-dashboard')}
-          onViewOpportunity={(opp) => setSelectedOpportunity(opp)}
+          onGoToDashboard={handleGoToDashboard}
+          onViewOpportunity={handleViewOpportunity}
           onToggleSaveOpportunity={handleToggleSaveOpportunity}
         />
       )}
@@ -305,12 +392,33 @@ export default function App() {
         <AuthDashboard
           opportunities={opportunities}
           applications={applications}
+          visitedIds={visitedIds}
           onOpenCategory={handleOpenCategory}
           onToggleSaveOpportunity={handleToggleSaveOpportunity}
           onUpdateAppStatus={handleUpdateAppStatus}
-          onViewOpportunity={(opp) => setSelectedOpportunity(opp)}
+          onViewOpportunity={handleViewOpportunity}
           onLogout={handleAppLogout}
           onOpenProfile={() => setCurrentView('profile-settings')}
+          onOpenAllOpportunities={() => handleOpenAllOpportunities('auth-dashboard')}
+          isAdmin={isAdmin}
+          onOpenAdmin={() => setIsAdminOpen(true)}
+          initialTab={dashInitialTab}
+        />
+      )}
+
+      {currentView === 'all-opportunities' && (
+        <AllOpportunities
+          opportunities={opportunities}
+          isSignedIn={isSignedIn}
+          savedIds={applications.filter((a) => a.status === 'saved').map((a) => a.opportunityId)}
+          visitedIds={visitedIds}
+          onBack={() =>
+            setCurrentView(allOppsOrigin === 'auth-dashboard' && isSignedIn ? 'auth-dashboard' : 'landing')
+          }
+          onLogin={handleGoToLogin}
+          onViewOpportunity={handleViewOpportunity}
+          onToggleSaveOpportunity={handleToggleSaveOpportunity}
+          onOpenProfile={handleOpenDashboardProfile}
         />
       )}
 
@@ -355,7 +463,7 @@ export default function App() {
       )}
 
       {/* MODAL 2: FULL ADMINISTRATOR MANAGEMENT DESK */}
-      {isAdminOpen && (
+      {isAdminOpen && isAdmin && (
         <AdminPanel
           opportunities={opportunities}
           onAddOpportunity={handleAddOpportunity}

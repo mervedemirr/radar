@@ -10,10 +10,14 @@ See: .planning/PROJECT.md (updated 2026-07-08)
 ## Current Position
 
 Milestone: v5.0 Akış Düzeltmeleri + Bio + Dashboard Zenginleştirme + Landing Haber
-Phase: 1 of 4 (Auth/apply akış düzeltmeleri + Clerk pekiştirme)
+Phase: 3 of 4 (Erişim kapısı + dashboard navigasyonu + görünür marka marquee)
 Plan: 1 of 1 in current phase
-Status: In Progress
-Last activity: 2026-07-13 — CategoryPortal cila ("Kayıt Ol" butonu, ~42 buğulu marka, üye görünümünde sola-akan marka marquee) + AuthDashboard yeniden tasarım (sidebar shell + 5 sekme + "Başvurularım") + App.tsx applications wiring, build verified
+Status: Complete (browser UAT bekliyor)
+Last activity: 2026-07-14 — "Tüm Fırsatlar" sayfası tamamlandı: IntersectionObserver ile sonsuz kaydırma (PAGE_SIZE=6), sağ sidebar (trend + yaklaşan son tarihler + Radar AI önerileri), "Profili Düzenle" → Dashboard Profil sekmesi (AuthDashboard `initialTab`), mock veri 11 → 32. **Kritik fix:** `normalizeStudent` guard'sızdı, çıkış yapmış kullanıcıda "Daha Fazlasını Gör" beyaz ekrana düşüyordu (tsconfig `strict` kapalı olduğu için kaçmıştı). tsc + build temiz.
+Docs: .planning/milestones/v5.0/phases/02-all-opportunities-feed/
+
+2026-07-14 (Phase 03) — Erişim kapısı + navigasyon + marquee: Dashboard menüsüne "Tüm Fırsatlar" eklendi (origin-aware geri dönüş). Yeni paylaşılan `AuthGateModal`: üye olmayan detay/kaydet/"Daha Fazlasını Gör" tıklayınca pencere çıkıyor, detay açılmıyor. Landing marquee üye olmayana 6 (üyeye 12), akış üye olmayana 3 vitrin kartı + kilit CTA. **Marquee kök nedeni:** `.lb-marquee-item` `blur(2.5px)`+`opacity .55` ile buğuluydu ve `isSignedIn` bloğunun içindeydi → blur kaldırıldı, herkese görünür yapıldı. SSR render testleri: 9/9 + 7/7 pass.
+Docs: .planning/milestones/v5.0/phases/03-access-gating-nav-marquee/
 
 Progress: [██████████] 100%
 
@@ -55,7 +59,16 @@ None yet.
 
 ### Blockers/Concerns
 
-None yet.
+- **Refero MCP bağlı değil.** GSD-ARCHITECTURE §2 "Refero-First" adımı v5.0 Phase 02'de
+  çalıştırılamadı (`refero_search_styles` / `refero_search_screens` mevcut değil, Refero
+  skill'i kurulu değil). Tasarım, STATE'te kilitli GoingT Bright Youth kararına ve mevcut
+  `--lb-*` token'larına dayandırıldı; sahte referans üretilmedi.
+- **Planning tutarsızlığı:** `ROADMAP.md` hâlâ v1.0 fazlarını listeliyor, `STATE.md` v5.0
+  diyor. Ayrıca `.planning/PHASE-01-PLAN.md` kökte — GSD folder constraint'ini ihlal ediyor.
+- **`tsconfig.json`'da `strict` kapalı.** v5.0 Phase 02'deki beyaz ekran hatası tam da bu
+  yüzden derlemeden geçmişti. Açılması önerilir.
+- **Skorlama hatası (açık):** `getMissingDocuments` Türkçe `'transkript'` arıyor ama veri
+  `'transcript'` tutuyor → eksik transkript hiçbir zaman tespit edilmiyor.
 
 ## Deferred Items
 

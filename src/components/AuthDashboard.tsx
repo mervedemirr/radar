@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
@@ -17,6 +17,7 @@ import {
   Search,
   Send,
   Settings,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
   X,
@@ -26,21 +27,28 @@ import type { ApplicationTracking, CategoryKey, Opportunity } from '../types';
 import { CATEGORY_META, CATEGORY_NAV_ORDER, INTEREST_BLURBS } from '../data/categories';
 import { useAuth } from '../lib/auth';
 import { loadProfile, type StudentAppProfile } from '../lib/profileStore';
-import { getDaysRemaining } from '../utils/scoring';
+import { getDaysRemaining, calcFitScore } from '../utils/scoring';
 import SuitabilityAgent from './SuitabilityAgent';
 
 interface AuthDashboardProps {
   opportunities: Opportunity[];
   applications: ApplicationTracking[];
+  visitedIds: string[];
   onOpenCategory: (c: CategoryKey) => void;
   onToggleSaveOpportunity: (oppId: string) => void;
   onUpdateAppStatus: (oppId: string, status: 'applied' | 'preparing' | 'saved') => void;
   onViewOpportunity: (opp: Opportunity) => void;
   onLogout: () => void;
   onOpenProfile: () => void;
+  /** Dashboard menüsünden "Tüm Fırsatlar" akış sayfasına geçiş. */
+  onOpenAllOpportunities: () => void;
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
+  /** Dashboard açılırken odaklanacak sekme (ör. "Tüm Fırsatlar" → Profili Düzenle). */
+  initialTab?: DashTab;
 }
 
-type DashTab = 'firsatlar' | 'basvurularim' | 'hatirlaticilar' | 'istatistikler' | 'profil';
+export type DashTab = 'basvurularim' | 'hatirlaticilar' | 'istatistikler' | 'profil';
 
 interface TabMeta {
   key: DashTab;
@@ -49,8 +57,7 @@ interface TabMeta {
 }
 
 const TABS: TabMeta[] = [
-  { key: 'firsatlar', label: 'Fırsatlar', icon: Sparkles },
-  { key: 'basvurularim', label: 'Başvurularım', icon: ClipboardList },
+  { key: 'basvurularim', label: 'Aktivitelerim', icon: ClipboardList },
   { key: 'hatirlaticilar', label: 'Hatırlatıcılar', icon: BellRing },
   { key: 'istatistikler', label: 'İstatistikler', icon: BarChart3 },
   { key: 'profil', label: 'Profil', icon: Settings },
@@ -74,15 +81,25 @@ const STORY_GRADIENT = 'linear-gradient(135deg, #b8f23e, #0fa968)';
 export default function AuthDashboard({
   opportunities,
   applications,
+  visitedIds,
   onOpenCategory,
   onToggleSaveOpportunity,
   onUpdateAppStatus,
   onViewOpportunity,
   onLogout,
   onOpenProfile,
+  onOpenAllOpportunities,
+  isAdmin = false,
+  onOpenAdmin,
+  initialTab = 'basvurularim',
 }: AuthDashboardProps) {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<DashTab>('firsatlar');
+  const [activeTab, setActiveTab] = useState<DashTab>(initialTab);
+
+  // Dashboard zaten açıkken hedef sekme değişirse (ör. tekrar "Profili Düzenle") senkronla.
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [oppFilter, setOppFilter] = useState<CategoryKey | 'all'>('all');
@@ -109,6 +126,35 @@ export default function AuthDashboard({
         .sort((a, b) => getDaysRemaining(a.opp.deadline) - getDaysRemaining(b.opp.deadline)),
     [applications, opportunities],
   );
+
+  const activityItems = useMemo(() => {
+    const map = new Map<string, { opp: Opportunity; saved: boolean; savedAt?: string; visitedAt?: string }>();
+    const today = new Date().toISOString().split('T')[0];
+    visitedIds.forEach((id, idx) => {
+      const opp = opportunities.find((o) => o.id === id);
+      if (opp && !map.has(id)) {
+        const date = new Date();
+        date.setDate(date.getDate() - idx);
+        map.set(id, { opp, saved: false, visitedAt: date.toISOString().split('T')[0] });
+      }
+    });
+    applications.filter((a) => a.status === 'saved').forEach((app) => {
+      const opp = opportunities.find((o) => o.id === app.opportunityId);
+      if (!opp) return;
+      const existing = map.get(app.opportunityId);
+      if (existing) {
+        existing.saved = true;
+        existing.savedAt = app.savedAt ?? today;
+      } else {
+        map.set(app.opportunityId, { opp, saved: true, savedAt: app.savedAt ?? today });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => {
+      const aDate = a.savedAt || a.visitedAt || today;
+      const bDate = b.savedAt || b.visitedAt || today;
+      return bDate.localeCompare(aDate);
+    });
+  }, [applications, opportunities, visitedIds]);
   const filteredOpps = useMemo(() => {
     const byCat = oppFilter === 'all' ? openOpps : openOpps.filter((o) => CATEGORY_META[oppFilter].oppFilter(o));
     const q = oppSearch.trim().toLocaleLowerCase('tr');
@@ -144,8 +190,7 @@ export default function AuthDashboard({
   }, [memberProfile]);
 
   const tabSubtitle: Record<DashTab, string> = {
-    firsatlar: 'Canın sıkıldığında bir göz at — sosyal fırsat akışı',
-    basvurularim: 'Profil özeti ve takip ettiğin fırsatlar',
+    basvurularim: 'Ziyaret ettiğin ve kaydettiğin fırsatlar',
     hatirlaticilar: 'Yaklaşan deadline\'lar ve acil hatırlatmalar',
     istatistikler: 'Başvuru ve uygunluk istatistiklerin',
     profil: "Profilin, CV durumun ve uygunluk agent'ı",
@@ -176,7 +221,7 @@ export default function AuthDashboard({
             <span className="lb-dash-nav-label">Menü</span>
             {TABS.map((t) => {
               const Icon = t.icon;
-              const badge = t.key === 'firsatlar' ? activeOppCount : t.key === 'basvurularim' ? trackedOpps.length : 0;
+              const badge = t.key === 'basvurularim' ? activityItems.length : 0;
               return (
                 <button
                   key={t.key}
@@ -191,6 +236,18 @@ export default function AuthDashboard({
                 </button>
               );
             })}
+            {/* Dashboard → "Tüm Fırsatlar" akışına geçiş (sekme değil, ayrı sayfa). */}
+            <button type="button" onClick={onOpenAllOpportunities} className="lb-dash-nav-item">
+              <Radar className="h-[1.05rem] w-[1.05rem]" />
+              <span>Tüm Fırsatlar</span>
+              <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-60" />
+            </button>
+            {isAdmin && onOpenAdmin && (
+              <button type="button" onClick={onOpenAdmin} className="lb-dash-nav-item">
+                <ShieldCheck className="h-[1.05rem] w-[1.05rem]" />
+                <span>Yönetim Paneli</span>
+              </button>
+            )}
           </nav>
 
           <div className="lb-dash-foot">
@@ -231,73 +288,6 @@ export default function AuthDashboard({
 
           <div className="lb-dash-content">
             <AnimatePresence mode="wait">
-              {activeTab === 'firsatlar' && (
-                <motion.div key="firsatlar" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="flex flex-col gap-5">
-                  <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="lb-card-lime relative overflow-hidden px-5 py-5 md:px-7">
-                    <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-[rgba(184,242,62,0.4)] blur-2xl" />
-                    <div className="relative flex items-center gap-2"><Sparkles className="h-4 w-4 text-[var(--lb-emerald)]" /><span className="lb-pill lb-pill-lime">Radar aktif</span></div>
-                    <h1 className="display-font relative mt-2 text-[clamp(1.4rem,3vw,2rem)] font-bold leading-tight tracking-[-0.02em] lb-ink lb-text-balance">Merhaba {greetingName}, bugün ne keşfedelim?</h1>
-                    <p className="relative mt-1.5 max-w-2xl text-sm lb-ink-soft">{activeOppCount} açık fırsat taranıyor. Aşağıdan bir kategori seç, ara, canın sıkıldığında yarım saat takıl.</p>
-                  </motion.div>
-
-                  {/* Story kategori seçici — sosyal medya esintisi, lb renkleri */}
-                  <div className="flex gap-3 overflow-x-auto pb-2">
-                    <button type="button" onClick={() => setOppFilter('all')} className="flex shrink-0 flex-col items-center gap-1.5">
-                      <span className="flex h-16 w-16 items-center justify-center rounded-full text-white transition" style={oppFilter === 'all' ? { background: STORY_GRADIENT } : { background: 'var(--lb-surface)', color: 'var(--lb-ink)', border: '1px solid var(--lb-stroke)' }}><Sparkles className="h-6 w-6" /></span>
-                      <span className="text-[0.7rem] font-semibold lb-ink">Tümü</span>
-                    </button>
-                    {CATEGORY_NAV_ORDER.map((key) => {
-                      const m = CATEGORY_META[key];
-                      const Ic = m.icon;
-                      return (
-                        <button key={key} type="button" onClick={() => setOppFilter(key)} className="flex shrink-0 flex-col items-center gap-1.5">
-                          <span className="flex h-16 w-16 items-center justify-center rounded-full text-white transition" style={oppFilter === key ? { background: STORY_GRADIENT } : { background: 'var(--lb-surface)', color: 'var(--lb-ink)', border: '1px solid var(--lb-stroke)' }}><Ic className="h-6 w-6" /></span>
-                          <span className="text-[0.7rem] font-semibold lb-ink">{m.shortLabel}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 lb-muted" />
-                    <input type="search" value={oppSearch} onChange={(e) => setOppSearch(e.target.value)} placeholder="Fırsat, şirket ya da beceri ara…" className="lb-input !pl-10" />
-                  </div>
-                  {filteredOpps.length === 0 ? (
-                    <div className="lb-dash-empty"><p className="lb-dash-empty-title">Aradığın fırsat bulunamadı.</p><p className="lb-dash-empty-sub">Farklı bir arama veya kategori dene — radar sürekli tarıyor.</p></div>
-                  ) : (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      {filteredOpps.map((o, i) => {
-                        const days = getDaysRemaining(o.deadline);
-                        const saved = applications.some((a) => a.opportunityId === o.id);
-                        const catKey = CATEGORY_NAV_ORDER.find((k) => CATEGORY_META[k].oppFilter(o));
-                        const cMeta = catKey ? CATEGORY_META[catKey] : null;
-                        const av = (o.company.split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toLocaleUpperCase('tr')).join('')) || '?';
-                        return (
-                          <motion.article key={o.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, delay: Math.min(i * 0.04, 0.24) }} className="lb-card flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)]">
-                            <button type="button" onClick={() => onViewOpportunity(o)} className="flex items-start gap-3 text-left">
-                              <div className="display-font flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-sm font-bold lb-ink">{av}</div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2"><p className="truncate text-xs font-bold lb-muted">{o.company}</p>{cMeta && <span className={`lb-pill ${cMeta.pillClass} !py-0.5 !text-[0.65rem]`}>{cMeta.shortLabel}</span>}</div>
-                                <h3 className="display-font mt-0.5 text-sm font-bold leading-snug lb-ink lb-text-balance">{o.title}</h3>
-                              </div>
-                            </button>
-                            <p className="mt-3 line-clamp-2 text-xs leading-5 lb-ink-soft">{o.description}</p>
-                            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7rem] font-semibold lb-muted">
-                              <span className={`lb-pill ${urgencyPill(days)} !py-0.5`}><CalendarClock className="h-3 w-3" /> {days < 0 ? 'doldu' : `${days}g`}</span>
-                              <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{o.location}</span>
-                              <span className="inline-flex items-center gap-1"><TrendingUp className="h-3 w-3" />{o.careerImpact}/10</span>
-                            </div>
-                            <div className="mt-4 flex items-center gap-2">
-                              <button type="button" onClick={() => onViewOpportunity(o)} className="lb-btn lb-btn-primary flex-1 !py-2 text-sm">Başvur <ArrowRight className="h-4 w-4" /></button>
-                              <button type="button" onClick={() => onToggleSaveOpportunity(o.id)} className="lb-btn lb-btn-outline !px-3 !py-2" aria-label={saved ? 'Kayıttan kaldır' : 'Kaydet'}><Bookmark className={`h-4 w-4 ${saved ? 'fill-current' : ''}`} /></button>
-                            </div>
-                          </motion.article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </motion.div>
-              )}
               {activeTab === 'basvurularim' && (
                 <motion.div key="basvurularim" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="flex flex-col gap-6">
                   {/* Genel Bakış — kişi kartı */}
@@ -336,49 +326,52 @@ export default function AuthDashboard({
                       </div>
                     )}
                   </section>
-                  {/* Başvurularım — takip edilen fırsatlar */}
+                  {/* Aktivitelerim — ziyaret edilen ve kaydedilen fırsatlar */}
                   <section>
                     <div className="lb-dash-section-head">
-                      <h2 className="lb-dash-section-title">Başvurularım</h2>
-                      <span className="text-xs font-semibold lb-muted">{trackedOpps.length} fırsat</span>
+                      <h2 className="lb-dash-section-title">Aktivitelerim</h2>
+                      <span className="text-xs font-semibold lb-muted">{activityItems.length} fırsat</span>
                     </div>
-                    <div className="mt-3 grid grid-cols-3 gap-2">
-                      <div className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-center"><p className="display-font text-xl font-bold lb-ink">{statusCounts.saved}</p><p className="text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Kaydedilen</p></div>
-                      <div className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-center"><p className="display-font text-xl font-bold text-[var(--lb-warning)]">{statusCounts.preparing}</p><p className="text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Hazırlanıyor</p></div>
-                      <div className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-center"><p className="display-font text-xl font-bold text-[var(--lb-emerald)]">{statusCounts.applied}</p><p className="text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Başvuruldu</p></div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-center">
+                        <p className="display-font text-xl font-bold lb-ink">{visitedIds.length}</p>
+                        <p className="text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Ziyaret Edilen</p>
+                      </div>
+                      <div className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-center">
+                        <p className="display-font text-xl font-bold text-[var(--lb-emerald)]">{statusCounts.saved}</p>
+                        <p className="text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Kaydedilen</p>
+                      </div>
                     </div>
-                    <div className="mt-3">
-                      {trackedOpps.length === 0 ? (
+                    <div className="mt-3 space-y-3">
+                      {activityItems.length === 0 ? (
                         <div className="lb-dash-empty">
-                          <p className="lb-dash-empty-title">Henüz takip ettiğin fırsat yok.</p>
-                          <p className="lb-dash-empty-sub">Fırsatlar sekmesinden ilginç olanları kaydet, burada takip et.</p>
-                          <button type="button" onClick={() => setActiveTab('firsatlar')} className="lb-btn lb-btn-primary mt-4 !py-2">Fırsatları gör <ArrowRight className="h-4 w-4" /></button>
+                          <p className="lb-dash-empty-title">Henüz aktiviten yok.</p>
+                          <p className="lb-dash-empty-sub">Fırsatları keşfet, detaylarına göz at ve ilgini çekenleri kaydet.</p>
                         </div>
                       ) : (
-                        trackedOpps.map(({ app, opp }) => {
+                        activityItems.map(({ opp, saved, visitedAt, savedAt }) => {
                           const days = getDaysRemaining(opp.deadline);
-                          const sm = APP_STATUS[app.status];
-                          const StatusIcon = sm.icon;
+                          const fitScore = calcFitScore(memberProfile ?? undefined, opp);
                           return (
-                            <div key={opp.id} className="lb-dash-row">
-                              <button type="button" onClick={() => onViewOpportunity(opp)} className="lb-dash-row-main text-left">
-                                <p className="lb-dash-row-title">{opp.title}</p>
-                                <p className="lb-dash-row-sub">
-                                  <span>{opp.company}</span>
-                                  <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{opp.location}</span>
-                                  <span><CalendarClock className="h-3 w-3" /> {days < 0 ? 'süre doldu' : `${days}g`}</span>
-                                </p>
-                              </button>
-                              <span className={`lb-dash-status ${sm.cls}`}><StatusIcon className="h-3 w-3" /> {sm.label}</span>
-                              <div className="flex items-center gap-1.5">
-                                {app.status !== 'preparing' && (
-                                  <button type="button" onClick={() => onUpdateAppStatus(opp.id, 'preparing')} className="lb-btn lb-btn-outline !px-3 !py-2" aria-label="Hazırlanıyor işaretle"><FileCheck2 className="h-4 w-4" /></button>
-                                )}
-                                {app.status !== 'applied' && (
-                                  <button type="button" onClick={() => onUpdateAppStatus(opp.id, 'applied')} className="lb-btn lb-btn-primary !px-3 !py-2" aria-label="Başvuruldu işaretle"><Send className="h-4 w-4" /></button>
-                                )}
-                                <button type="button" onClick={() => onToggleSaveOpportunity(opp.id)} className="lb-btn lb-btn-outline !px-3 !py-2" aria-label="Takipten kaldır"><X className="h-4 w-4" /></button>
+                            <div key={opp.id} className="lb-card group p-4 transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)]">
+                              <div className="flex items-start justify-between gap-3">
+                                <button type="button" onClick={() => onViewOpportunity(opp)} className="min-w-0 flex-1 text-left">
+                                  <p className="lb-dash-row-title group-hover:text-[var(--lb-emerald)] transition-colors">{opp.title}</p>
+                                  <p className="lb-dash-row-sub">
+                                    <span>{opp.company}</span>
+                                    <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{opp.location}</span>
+                                  </p>
+                                </button>
+                                <span className={`lb-pill ${urgencyPill(days)} !py-0.5`}>{days < 0 ? 'doldu' : `${days}g`}</span>
                               </div>
+                              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="rounded-full border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)] px-2 py-0.5 font-semibold lb-ink">{INTEREST_LABELS[opp.category] ?? opp.category}</span>
+                                {saved && <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(15,169,104,0.08)] px-2 py-0.5 font-semibold text-[var(--lb-emerald)]"><Bookmark className="h-3 w-3" /> Kaydedildi</span>}
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(15,169,104,0.08)] px-2 py-0.5 font-semibold text-[var(--lb-emerald)]"><Radar className="h-3 w-3" /> Uyum %{fitScore}</span>
+                              </div>
+                              <p className="mt-2 text-[0.7rem] font-semibold lb-muted">
+                                {savedAt ? `Kaydedilme: ${savedAt}` : visitedAt ? `Son ziyaret: ${visitedAt}` : 'Yakın zamanda görüntülendi'}
+                              </p>
                             </div>
                           );
                         })
@@ -396,7 +389,7 @@ export default function AuthDashboard({
                     <p className="relative mt-1 text-sm lb-ink-soft">14 gün içinde son başvuru tarihi olan fırsatların. Kaçırma!</p>
                   </div>
                   {trackedOpps.length === 0 ? (
-                    <div className="lb-dash-empty"><p className="lb-dash-empty-title">Takip ettiğin fırsat yok.</p><p className="lb-dash-empty-sub">Fırsatlar sekmesinden ilginç olanları kaydet, deadline'lar burada görünsün.</p><button type="button" onClick={() => setActiveTab('firsatlar')} className="lb-btn lb-btn-primary mt-4 !py-2">Fırsatları gör <ArrowRight className="h-4 w-4" /></button></div>
+                    <div className="lb-dash-empty"><p className="lb-dash-empty-title">Takip ettiğin fırsat yok.</p><p className="lb-dash-empty-sub">Fırsatlar sekmesinden ilginç olanları kaydet, deadline'lar burada görünsün.</p></div>
                   ) : (
                     <div className="flex flex-col gap-3">
                       {trackedOpps.map(({ app, opp }) => {

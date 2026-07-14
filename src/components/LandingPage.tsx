@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Opportunity, StudentProfile } from '../types';
 import { PLATFORM_SOURCES } from '../data/platform';
+import AuthGateModal from './AuthGateModal';
 import { calcFitScore, calcRiskScore, calculateCareerImpactScore, calculateRisk, getDaysRemaining } from '../utils/scoring';
 import {
   ArrowRight,
@@ -30,6 +31,7 @@ interface LandingPageProps {
   onLogin: () => void;
   onLogout: () => void;
   onOpenCategory: (category: CategoryKey) => void;
+  onOpenAllOpportunities: () => void;
   hasProfile: boolean;
 }
 
@@ -83,12 +85,34 @@ export default function LandingPage({
   onLogin,
   onLogout,
   onOpenCategory,
+  onOpenAllOpportunities,
   hasProfile,
 }: LandingPageProps) {
   const { isSignedIn } = useAuth();
   const [openFaqIndex, setOpenFaqIndex] = useState<number>(0);
+  // Erişim penceresi: null = kapalı. { opp } = o fırsatın detayı istendi.
+  // { opp: null } = "Daha Fazlasını Gör" istendi (belirli bir fırsat yok).
+  const [gate, setGate] = useState<{ opp: Opportunity | null } | null>(null);
   const primaryCtaLabel = isSignedIn ? 'Dashboard' : 'Giriş Yap';
   const handlePrimaryCta = isSignedIn ? onGoToDashboard : onLogin;
+
+  /** Fırsat detayı üyeye özel. Üye değilse detay açılmaz, erişim penceresi çıkar. */
+  const requestViewOpportunity = (opportunity: Opportunity) => {
+    if (!isSignedIn) {
+      setGate({ opp: opportunity });
+      return;
+    }
+    onViewOpportunity(opportunity);
+  };
+
+  /** "Daha Fazlasını Gör" de üyeye özel — üye değilse önce erişim penceresi. */
+  const requestAllOpportunities = () => {
+    if (!isSignedIn) {
+      setGate({ opp: null });
+      return;
+    }
+    onOpenAllOpportunities();
+  };
 
   const urgentOpps = useMemo(
     () => [...opportunities].filter((o) => getDaysRemaining(o.deadline) >= 0).sort((a, b) => getDaysRemaining(a.deadline) - getDaysRemaining(b.deadline)).slice(0, 3),
@@ -97,6 +121,15 @@ export default function LandingPage({
   const featuredOpps = useMemo(
     () => [...opportunities].sort((a, b) => b.careerImpact - a.careerImpact).slice(0, 4),
     [opportunities],
+  );
+  // Üye olmayan tüm fırsatları göremez: akışta yalnızca kısa bir vitrin döner.
+  const marqueeOpps = useMemo(
+    () =>
+      [...opportunities]
+        .filter((o) => getDaysRemaining(o.deadline) >= 0)
+        .sort((a, b) => b.careerImpact - a.careerImpact)
+        .slice(0, isSignedIn ? 12 : 6),
+    [opportunities, isSignedIn],
   );
   const topOpportunity = urgentOpps[0] ?? featuredOpps[0] ?? null;
 
@@ -124,7 +157,16 @@ export default function LandingPage({
   const sourceStatusTone = (s: string) => (s === 'healthy' ? 'lb-pill-emerald' : s === 'degraded' ? 'lb-pill-amber' : 'lb-pill-coral');
   const sourceDotColor = (s: string) => (s === 'healthy' ? 'var(--lb-emerald)' : s === 'degraded' ? 'var(--lb-warning)' : 'var(--lb-danger)');
   const riskBadgeTone = (r: number) => (r >= 70 ? 'lb-pill-coral' : r >= 40 ? 'lb-pill-amber' : 'lb-pill-emerald');
-  const categoryTone = (c: string) => ({ burs: 'lb-pill-lime', staj: 'lb-pill-emerald', hackathon: 'lb-pill-amber' }[c] ?? 'lb-pill-neutral');
+  const categoryTone = (c: string) =>
+    ({
+      burs: 'lb-pill-lime',
+      staj: 'lb-pill-emerald',
+      hackathon: 'lb-pill-amber',
+      etkinlik: 'lb-pill-coral',
+      yarışma: 'lb-pill-lime',
+      sertifika: 'lb-pill-emerald',
+      akademik: 'lb-pill-neutral',
+    }[c] ?? 'lb-pill-neutral');
 
 
   return (
@@ -245,7 +287,7 @@ export default function LandingPage({
             {previewMock && (
               <motion.button
                 type="button"
-                onClick={() => { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); }}
+                onClick={() => { const s = topOpportunity ?? featuredOpps[0]; if (s) requestViewOpportunity(s); }}
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.5 }}
@@ -324,70 +366,85 @@ export default function LandingPage({
       </section>
 
 
-      {/* PRODUCT PREVIEW */}
-      <section className="bg-[var(--lb-surface-tint)] py-16 md:py-24">
-        <motion.div {...reveal} className="lb-shell mx-auto max-w-4xl">
-          <div className="text-center">
+      {/* PRODUCT PREVIEW — Infinite Marquee of Opportunity Signals */}
+      <section className="relative overflow-hidden bg-[var(--lb-surface-tint)] py-16 md:py-24">
+        <style>{`
+          @keyframes marquee {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+          }
+          .marquee-track {
+            display: flex;
+            gap: 1rem;
+            width: max-content;
+            animation: marquee 40s linear infinite;
+          }
+          .marquee-track:hover {
+            animation-play-state: paused;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .marquee-track { animation: none; }
+          }
+        `}</style>
+        <motion.div {...reveal} className="lb-shell mx-auto max-w-6xl">
+          <div className="mx-auto max-w-2xl text-center">
             <span className="lb-kicker">Ürün önizlemesi</span>
             <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
-              Tek kartta net karar sinyali
+              Net Karar Sinyali
             </h2>
+            <p className="mt-3 text-base lb-ink-soft">
+              Burs, staj, etkinlik ve hackathon fırsatlarını tek akışta keşfet.
+            </p>
           </div>
 
-          {previewMock && (
-            <article
-              role="button" tabIndex={0}
-              onClick={() => { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { const s = topOpportunity ?? featuredOpps[0]; if (s) onViewOpportunity(s); } }}
-              className="lb-card mt-7 cursor-pointer p-6 transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(15,169,104,0.4)]"
-            >
-              <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                <div className="space-y-2.5">
-                  <span className="lb-pill lb-pill-lime">Fırsat kartı</span>
-                  <h3 className="text-xl font-extrabold tracking-tight lb-ink">{previewMock.opportunityName}</h3>
-                  <p className="text-sm font-semibold lb-ink-soft">{previewMock.organization}</p>
-                  <span className="lb-pill lb-pill-neutral">
-                    <Clock3 className="h-3.5 w-3.5" />Son başvuru: {new Date(previewMock.deadline).toLocaleDateString('tr-TR')}
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-center gap-5">
-                    <div className="relative flex h-20 w-20 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--lb-emerald) ${previewMock.fitScore * 3.6}deg, var(--lb-surface-tint) 0deg)` }}>
-                      <div className="absolute inset-[6px] flex items-center justify-center rounded-full bg-white">
-                        <span className="display-font text-xl font-bold lb-ink">%{previewMock.fitScore}</span>
+          <div className="relative mt-10">
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[var(--lb-surface-tint)] to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[var(--lb-surface-tint)] to-transparent" />
+            <div className="overflow-hidden py-6">
+              <div className="marquee-track">
+                {[...marqueeOpps, ...marqueeOpps].map((opportunity, idx) => {
+                  const fitScore = calcFitScore(MOCK_PREVIEW_STUDENT, opportunity);
+                  const remainingDays = getDaysRemaining(opportunity.deadline);
+                  const offsetY = [0, -18, 10, -8, 14, -6, 8, -12, 6, -10][idx % 10];
+                  const rotate = [-1.5, 1, -0.8, 1.2, -1, 0.6, -1.2, 0.9, -0.5, 1.1][idx % 10];
+                  return (
+                    <button
+                      key={`${opportunity.id}-${idx}`}
+                      type="button"
+                      onClick={() => requestViewOpportunity(opportunity)}
+                      className="lb-card group relative w-[260px] shrink-0 p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-[var(--lb-shadow-lg)]"
+                      style={{
+                        transform: `translateY(${offsetY}px) rotate(${rotate}deg)`,
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className={`lb-pill ${categoryTone(opportunity.category)}`}>{opportunity.category}</span>
+                        <span className="inline-flex items-center gap-1 text-[0.7rem] font-bold lb-muted">
+                          <Clock3 className="h-3 w-3" />{remainingDays} g
+                        </span>
                       </div>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wide lb-muted">Fit skoru</p>
-                      <p className="mt-1 max-w-[10rem] text-sm font-semibold lb-ink-soft">Bölüm, GNO ve beceri uyumu</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className={`lb-pill ${riskBadgeTone(previewMock.riskScore)}`}>Risk: {previewMock.riskLevel} ({previewMock.riskScore})</span>
-                    <span className="lb-pill lb-pill-neutral"><TrendingUp className="h-3.5 w-3.5" />Etki: {previewMock.careerImpactScore}</span>
-                  </div>
-                </div>
+                      <h3 className="mt-4 line-clamp-2 text-sm font-extrabold leading-snug lb-ink group-hover:text-[var(--lb-emerald)] transition-colors">
+                        {opportunity.title}
+                      </h3>
+                      <p className="mt-1 line-clamp-1 text-xs font-semibold lb-muted">{opportunity.organization ?? opportunity.company}</p>
+                      <p className="mt-3 line-clamp-2 text-xs leading-5 lb-ink-soft">{opportunity.summary ?? opportunity.description}</p>
+                      <div className="mt-4 flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(15,169,104,0.08)] px-2.5 py-1 text-xs font-bold text-[var(--lb-emerald)]">
+                          <Radar className="h-3 w-3" /> %{fitScore}
+                        </span>
+                        <span className="text-xs font-semibold lb-ink-soft transition-colors group-hover:text-[var(--lb-emerald)]">Detay</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            </article>
-          )}
+            </div>
+          </div>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {featuredOpps.slice(0, 3).map((opportunity) => {
-              const fitScore = calcFitScore(MOCK_PREVIEW_STUDENT, opportunity);
-              const remainingDays = getDaysRemaining(opportunity.deadline);
-              return (
-                <button key={opportunity.id} type="button" onClick={() => onViewOpportunity(opportunity)} className="lb-card p-4 text-left transition hover:-translate-y-0.5 hover:shadow-[var(--lb-shadow-lg)]">
-                  <div className="flex items-center justify-between">
-                    <span className={`lb-pill ${categoryTone(opportunity.category)}`}>{opportunity.category}</span>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold lb-muted"><Clock3 className="h-3.5 w-3.5" />{remainingDays} gün</span>
-                  </div>
-                  <h3 className="mt-3 line-clamp-2 text-sm font-extrabold leading-snug lb-ink">{opportunity.title}</h3>
-                  <p className="mt-1 text-xs font-semibold lb-muted">{opportunity.organization ?? opportunity.company}</p>
-                  <div className="mt-3 flex items-center gap-2"><Radar className="h-3.5 w-3.5 text-[var(--lb-emerald)]" /><span className="text-xs font-bold lb-ink-soft">Fit %{fitScore}</span></div>
-                </button>
-              );
-            })}
+          <div className="mt-10 flex justify-center">
+            <button type="button" onClick={requestAllOpportunities} className="lb-btn lb-btn-primary text-base">
+              Daha Fazlasını Gör <ArrowRight className="h-5 w-5" />
+            </button>
           </div>
         </motion.div>
       </section>
@@ -511,6 +568,17 @@ export default function LandingPage({
           </div>
         </div>
       </footer>
+
+      {/* Üye olmayan detay/tüm fırsatlar istediğinde çıkan erişim penceresi */}
+      <AuthGateModal
+        open={gate !== null}
+        opportunityTitle={gate?.opp?.title ?? null}
+        onClose={() => setGate(null)}
+        onLogin={() => {
+          setGate(null);
+          onLogin();
+        }}
+      />
     </div>
   );
 }

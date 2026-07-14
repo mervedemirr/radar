@@ -180,6 +180,15 @@ export const CATEGORY_META: Record<CategoryKey, CategoryMeta> = {
 /** Navbar sırası. */
 export const CATEGORY_NAV_ORDER: CategoryKey[] = ['hackathon', 'burs', 'staj', 'bootcamp', 'etkinlik'];
 
+/**
+ * Bir fırsatın hangi portal vokabülerine düştüğünü döndürür.
+ * Eşleme oppFilter üzerinden yapılır; portal tanımı değişirse etiket kendiliğinden takip eder.
+ */
+export function portalMetaOf(o: Opportunity): CategoryMeta | null {
+  const key = CATEGORY_NAV_ORDER.find((k) => CATEGORY_META[k].oppFilter(o));
+  return key ? CATEGORY_META[key] : null;
+}
+
 /** İlgi alanları için tanıtıcı metin (profil bölümü + agent bağlamı). */
 export const INTEREST_BLURBS: Record<string, string> = {
   burs: 'GNO ve gelir kriterlerine göre bursları takip eder; erken evrak tamamlamak seni öne çıkarır.',

@@ -184,6 +184,18 @@ export default function CategoryPortal({
           </motion.div>
         </div>
       </section>
+      {/* Sola akan marka marquee — üye olsun olmasın herkese görünür (okunur, blur yok).
+          Üye olmayana "bu markalar seni bekliyor" teaser'ı, üyeye "artık açık" sinyali. */}
+      <section className="lb-marquee-strip" aria-label="Radar'daki kurumlar">
+        <div className="lb-marquee-left">
+          <div className="lb-marquee-track">
+            {[...BLUR_COMPANIES, ...BLUR_COMPANIES].map((c, i) => (
+              <span key={i} className="lb-marquee-item">{c}</span>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ── ÜYE OLMAYAN: "Kayıt ol" ekranı (rehber gizli) ── */}
       {!isSignedIn && (
         <section className="relative overflow-hidden">
@@ -236,16 +248,6 @@ export default function CategoryPortal({
       {/* ── ÜYE: erişim açık — rehber + fırsatlar + tahmin ── */}
       {isSignedIn && (
         <>
-          {/* Sola akan marka marquee — "bu markaların fırsatları artık sana açık" */}
-          <section className="lb-marquee-strip" aria-label="Erişilebilir markalar">
-            <div className="lb-marquee-left">
-              <div className="lb-marquee-track">
-                {[...BLUR_COMPANIES, ...BLUR_COMPANIES].map((c, i) => (
-                  <span key={i} className="lb-marquee-item">{c}</span>
-                ))}
-              </div>
-            </div>
-          </section>
 
           <section className="lb-shell -mt-6 relative z-10 py-6">
             {memberPrediction ? (

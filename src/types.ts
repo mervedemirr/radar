@@ -119,11 +119,13 @@ export interface CategoryRegistration {
   createdAt: string; // ISO timestamp
 }
 
-/** Authenticated kullanıcı (Clerk / local mock ortak arayüz). */
+/** Authenticated kullanıcı (Clerk). */
 export interface AuthUser {
   id: string;
   email: string | null;
   fullName: string | null;
   avatarUrl: string | null;
-  provider: 'google' | 'email' | 'mock';
+  provider: 'google' | 'email' | 'clerk' | 'mock';
+  /** Clerk publicMetadata.role üzerinden okunur. Admin ataması scripts/create-admin.mjs ile yapılır. */
+  role: 'admin' | 'user';
 }

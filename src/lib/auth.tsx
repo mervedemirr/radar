@@ -4,60 +4,51 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react';
-import { ClerkProvider, useClerk, useUser } from '@clerk/clerk-react';
+import { ClerkProvider, useAuth as useClerkAuth, useClerk, useUser } from '@clerk/clerk-react';
 import type { AuthUser } from '../types';
 
 /**
- * Auth katmanı — "Clerk gerçek + Google-only mock fallback" (dual-mode).
+ * Auth katmanı — Clerk (gerçek, mock'suz).
  *
- * `VITE_CLERK_PUBLISHABLE_KEY` yapılandırılmışsa <ClerkProvider> aktif olur;
- * useUser/useClerk Clerk oturumunu yönetir, signInWithGoogle → Google OAuth.
- * Key yoksa Google-only local mock fallback çalışır. Email/şifre yok (sadece Google).
- * Tüm UI yalnızca useAuth() arayüzünü kullanır → Clerk active olduğunda değişiklik gerekmez.
+ * Tüm login/logout işlemleri Clerk tarafından yönetilir. Kullanıcı rolü
+ * (admin/user) Clerk publicMetadata.role üzerinden okunur. Admin ataması
+ * scripts/create-admin.mjs (Clerk Backend API) ile yapılır.
+ *
+ * Vite yalnızca VITE_ prefix'li env'leri frontend'e expose eder; NEXT_PUBLIC_
+ * fallback, Next.js'ten taşıma kolaylığı için bırakılmıştır.
  */
 
-export const isClerkConfigured = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
-const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const CLERK_PUBLISHABLE_KEY =
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ??
+  import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ??
+  '';
 
-const AUTH_STORAGE_KEY = 'dss_radar_auth';
+export const isClerkConfigured = Boolean(CLERK_PUBLISHABLE_KEY);
+
+export type UserRole = 'admin' | 'user';
 
 export interface AuthContextValue {
   user: AuthUser | null;
   isSignedIn: boolean;
   isReady: boolean;
+  isAdmin: boolean;
+  role: UserRole;
   signInWithGoogle: () => Promise<void>;
   signOut: () => void;
+  /** Clerk session token'ı (JWT). server.js'e Bearer olarak gönderilir. */
+  getToken: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function loadUser(): AuthUser | null {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
-  } catch {
-    return null;
+/** Clerk publicMetadata içindeki role alanını güvenli şekilde okur. */
+function readRole(meta: unknown): UserRole {
+  if (meta && typeof meta === 'object' && (meta as Record<string, unknown>).role === 'admin') {
+    return 'admin';
   }
-}
-
-function persistUser(user: AuthUser | null) {
-  if (user) {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
-  } else {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-  }
-}
-
-function nameFromEmail(email: string): string {
-  const local = email.split('@')[0] ?? email;
-  return local
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((s) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1))
-    .join(' ');
+  return 'user';
 }
 
 /* ── Clerk → AuthUser mapping ── */
@@ -67,87 +58,77 @@ function mapClerkUser(clerkUser: ReturnType<typeof useUser>['user']): AuthUser |
     clerkUser.fullName ??
     [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ') ??
     null;
+  const email = clerkUser.primaryEmailAddress?.emailAddress ?? null;
   return {
     id: clerkUser.id,
-    email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
-    fullName: fullName ?? nameFromEmail(clerkUser.primaryEmailAddress?.emailAddress ?? ''),
+    email,
+    fullName: fullName ?? (email ? email.split('@')[0] : 'Kullanıcı'),
     avatarUrl: clerkUser.imageUrl ?? null,
-    provider: 'google',
+    provider: 'clerk',
+    role: readRole(clerkUser.publicMetadata),
   };
-}
-
-/* ── Mock provider (Google-only fallback) ── */
-function MockAuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
-    setUser(loadUser());
-    setIsReady(true);
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    const u: AuthUser = {
-      id: 'google_' + crypto.randomUUID(),
-      email: 'ogrenci@gmail.com',
-      fullName: 'Google Kullanıcısı',
-      avatarUrl: null,
-      provider: 'google',
-    };
-    persistUser(u);
-    setUser(u);
-  }, []);
-
-  const signOut = useCallback(() => {
-    persistUser(null);
-    setUser(null);
-  }, []);
-
-  const value = useMemo<AuthContextValue>(
-    () => ({ user, isSignedIn: Boolean(user), isReady, signInWithGoogle, signOut }),
-    [user, isReady, signInWithGoogle, signOut],
-  );
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 /* ── Clerk bridge: Clerk hooks → AuthContext ── */
 function ClerkAuthBridge({ children }: { children: ReactNode }) {
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn, signOut: clerkSignOut } = useClerk();
+  const { getToken } = useClerkAuth();
 
   const signInWithGoogle = useCallback(async () => {
-    await openSignIn({ strategy: 'oauth_google' });
+    // Clerk sign-in akışını açar; kullanıcı Google'ı (veya diğer yöntemleri) seçer.
+    openSignIn();
   }, [openSignIn]);
 
   const signOut = useCallback(() => {
     void clerkSignOut();
   }, [clerkSignOut]);
 
+  const getTokenCb = useCallback(async () => {
+    try {
+      return await getToken();
+    } catch {
+      return null;
+    }
+  }, [getToken]);
+
+  // serverApi.ts (module-scope) token'a ulaşabilsin diye getter'ı bağla
+  useEffect(() => {
+    __bindTokenGetter(getTokenCb);
+  }, [getTokenCb]);
+
+  const authUser = useMemo(() => mapClerkUser(clerkUser), [clerkUser]);
+  const role = authUser?.role ?? 'user';
+
   const value = useMemo<AuthContextValue>(
     () => ({
-      user: mapClerkUser(clerkUser),
+      user: authUser,
       isSignedIn: Boolean(clerkUser),
       isReady: isLoaded,
+      isAdmin: role === 'admin',
+      role,
       signInWithGoogle,
       signOut,
+      getToken: getTokenCb,
     }),
-    [clerkUser, isLoaded, signInWithGoogle, signOut],
+    [authUser, clerkUser, isLoaded, role, signInWithGoogle, signOut, getTokenCb],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/* ── Public AuthProvider: dual-mode ── */
+/* ── Public AuthProvider ── */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  if (isClerkConfigured && CLERK_PUBLISHABLE_KEY) {
-    return (
-      <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
-        <ClerkAuthBridge>{children}</ClerkAuthBridge>
-      </ClerkProvider>
+  if (!isClerkConfigured) {
+    throw new Error(
+      '[auth] Clerk publishable key eksik. .env.local içinde VITE_CLERK_PUBLISHABLE_KEY tanımlayın (pk_test_... veya pk_live_...).',
     );
   }
-  return <MockAuthProvider>{children}</MockAuthProvider>;
+  return (
+    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
+      <ClerkAuthBridge>{children}</ClerkAuthBridge>
+    </ClerkProvider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
@@ -156,4 +137,17 @@ export function useAuth(): AuthContextValue {
     throw new Error('useAuth, bir <AuthProvider> içinde kullanılmalıdır.');
   }
   return ctx;
+}
+
+/**
+ * Clerk session token'ını (server.js'e Bearer olarak gönderilir) modül-dışı
+ * çağrılardan alabilmek için. serverApi.ts dinamik import ile bunu resolve eder.
+ * useAuth() React hook'u içinden alınan getToken'ı geçici bir module-scope'a koyar.
+ */
+let _tokenGetter: (() => Promise<string | null>) | null = null;
+export function __bindTokenGetter(fn: () => Promise<string | null>) {
+  _tokenGetter = fn;
+}
+export async function getAuthToken(): Promise<string | null> {
+  return _tokenGetter ? _tokenGetter() : null;
 }

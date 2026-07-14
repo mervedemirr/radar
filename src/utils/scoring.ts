@@ -25,16 +25,32 @@ type NormalizedOpportunity = {
   summary?: string;
 };
 
-function normalizeStudent(student: StudentProfile): NormalizedStudent {
+/**
+ * Profili olmayan (çıkış yapmış veya onboarding'i bitirmemiş) kullanıcılar için
+ * nötr taban. Fit skoru bu profille düşük çıkar ama çağrı noktaları çökmez.
+ */
+const EMPTY_STUDENT: NormalizedStudent = {
+  department: '',
+  gpa: 0,
+  careerGoal: '',
+  skills: [],
+  languages: [],
+  hasCv: false,
+  hasTranscript: false,
+  year: 0,
+};
+
+function normalizeStudent(student: StudentProfile | null | undefined): NormalizedStudent {
+  if (!student) return EMPTY_STUDENT;
   return {
-    department: student.department,
-    gpa: student.gpa,
-    careerGoal: student.careerGoal,
-    skills: student.skills,
+    department: student.department ?? '',
+    gpa: student.gpa ?? 0,
+    careerGoal: student.careerGoal ?? '',
+    skills: student.skills ?? [],
     languages: student.languages ?? [],
-    hasCv: student.hasCv ?? student.documents.cv,
-    hasTranscript: student.hasTranscript ?? student.documents.transcript,
-    year: student.grade ?? student.year,
+    hasCv: student.hasCv ?? student.documents?.cv ?? false,
+    hasTranscript: student.hasTranscript ?? student.documents?.transcript ?? false,
+    year: student.grade ?? student.year ?? 0,
   };
 }
 
@@ -67,7 +83,7 @@ export function getDaysRemaining(deadlineStr: string): number {
   return isNaN(diffDays) ? 0 : diffDays;
 }
 
-export function calcFitScore(student: StudentProfile, opportunity: Opportunity): number {
+export function calcFitScore(student: StudentProfile | null | undefined, opportunity: Opportunity): number {
   const normalizedStudent = normalizeStudent(student);
   const normalizedOpportunity = normalizeOpportunity(opportunity);
   let score = 0;
@@ -122,7 +138,7 @@ export function calcFitScore(student: StudentProfile, opportunity: Opportunity):
 /**
  * Calculates Opportunity Match Score (Uygunluk Skoru) - Range: 0 to 100
  */
-export function calculateMatchScore(student: StudentProfile, opportunity: Opportunity): number {
+export function calculateMatchScore(student: StudentProfile | null | undefined, opportunity: Opportunity): number {
   return calcFitScore(student, opportunity);
 }
 
@@ -160,7 +176,7 @@ export function calculateRisk(deadlineStr: string): RiskAnalysis {
   }
 }
 
-export function calcRiskScore(student: StudentProfile, opportunity: Opportunity): number {
+export function calcRiskScore(student: StudentProfile | null | undefined, opportunity: Opportunity): number {
   const normalizedStudent = normalizeStudent(student);
   const normalizedOpportunity = normalizeOpportunity(opportunity);
   const daysLeft = getDaysRemaining(normalizedOpportunity.deadline);
@@ -193,7 +209,7 @@ export function calcPriorityScore(fitScore: number, riskScore: number, careerImp
 /**
  * Calculates Career Impact Score adjusted for Student Profile Target Goal
  */
-export function calculateCareerImpactScore(student: StudentProfile, opportunity: Opportunity): number {
+export function calculateCareerImpactScore(student: StudentProfile | null | undefined, opportunity: Opportunity): number {
   let baseImpact = (opportunity.careerImpactScore ?? opportunity.careerImpact) * 10; // scale 1-10 to 10-100
 
   // If the opportunity aligns tightly with Student's Career Goal
@@ -237,7 +253,7 @@ export function calculatePriorityScore(matchScore: number, careerImpact: number,
 /**
  * Computes missing documents
  */
-export function getMissingDocuments(student: StudentProfile, opportunity: Opportunity): string[] {
+export function getMissingDocuments(student: StudentProfile | null | undefined, opportunity: Opportunity): string[] {
   const normalizedStudent = normalizeStudent(student);
   const normalizedOpportunity = normalizeOpportunity(opportunity);
 
@@ -251,7 +267,7 @@ export function getMissingDocuments(student: StudentProfile, opportunity: Opport
 /**
  * Computes missing skills (Skill Gap Analysis)
  */
-export function getMissingSkills(student: StudentProfile, opportunity: Opportunity): string[] {
+export function getMissingSkills(student: StudentProfile | null | undefined, opportunity: Opportunity): string[] {
   const normalizedStudent = normalizeStudent(student);
   const normalizedOpportunity = normalizeOpportunity(opportunity);
 
