@@ -200,9 +200,9 @@ export default function OpportunityDetails({
               <Req ok={missingDocs.length === 0} label="Belgeler" value={opportunity.requiredDocuments.length ? opportunity.requiredDocuments.join(', ') : 'Belge yok'} />
             </div>
             {missingSkills.length > 0 && (
-              <div className="mt-2.5 rounded-[14px] border border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3.5 py-2.5">
+              <div className="relative z-10 mt-2.5 rounded-[14px] border border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3.5 py-2.5">
                 <p className="text-[0.7rem] font-semibold uppercase tracking-wide lb-muted">Eksik beceriler</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">{missingSkills.map((s) => <span key={s} className="lb-pill lb-pill-coral">{skillLabel(s)}</span>)}</div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5 pointer-events-auto">{missingSkills.map((s) => <span key={s} className="lb-pill lb-pill-coral">{skillLabel(s)}</span>)}</div>
               </div>
             )}
           </section>
@@ -210,7 +210,7 @@ export default function OpportunityDetails({
           {/* Kazanımlar */}
           <section className="mt-5">
             <h3 className="display-font flex items-center gap-2 text-sm font-bold lb-ink"><TrendingUp className="h-4 w-4 text-[var(--lb-emerald)]" /> Sana kazandıracağı şeyler</h3>
-            <div className="lb-card mt-2.5 p-4">
+            <div className="lb-card mt-2.5 p-4 relative z-10">
               <div className="flex flex-wrap gap-1.5">{gains.length ? gains.map((g) => <span key={g} className="lb-pill lb-pill-emerald">{g}</span>) : <span className="text-sm lb-muted">Genel network ve takım deneyimi.</span>}</div>
               <p className="mt-3 text-xs leading-5 lb-ink-soft">Kariyer etkisi <strong className="lb-ink">{impact}/100</strong> — {goalMatch ? `${student.careerGoal} hedefinle doğrudan örtüşüyor.` : 'profilini zenginleştiren bir deneyim.'}</p>
             </div>
@@ -224,7 +224,7 @@ export default function OpportunityDetails({
             </div>
             <div className="mt-2.5 grid gap-2">
               {checklist.map((t) => (
-                <button key={t.id} type="button" onClick={() => setChecklist((c) => c.map((x) => (x.id === t.id ? { ...x, checked: !x.checked } : x)))} className="flex items-start gap-3 rounded-[14px] border border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3.5 py-3 text-left transition hover:border-[var(--lb-stroke-strong)]">
+                <button key={t.id} type="button" onClick={() => setChecklist((c) => c.map((x) => (x.id === t.id ? { ...x, checked: !x.checked } : x)))} className="relative z-10 flex items-start gap-3 rounded-[14px] border border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3.5 py-3 text-left cursor-pointer transition hover:border-[var(--lb-stroke-strong)]">
                   <span className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${t.checked ? 'border-[rgba(15,169,104,0.3)] bg-[rgba(15,169,104,0.14)] text-[var(--lb-emerald)]' : 'border-[var(--lb-stroke-strong)] text-transparent'}`}><CheckCircle2 className="h-3.5 w-3.5" /></span>
                   <span className={`text-sm leading-5 ${t.checked ? 'lb-muted line-through' : 'lb-ink-soft'}`}>{t.text}</span>
                 </button>

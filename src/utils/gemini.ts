@@ -70,13 +70,47 @@ async function callGemini(prompt: string, maxTokens: number): Promise<string> {
   }
 }
 
+/** Sohbet geçmişinde tek bir tur (kullanıcı veya asistan). */
+export interface ChatTurn {
+  role: 'user' | 'bot';
+  text: string;
+}
+
 /**
- * v3.0 — Sohbet asistanı. Gemini'ye context'li prompt gönderir;
- * API yoksa veya hata verirse kural-bazlı lokal yanıta fallback eder.
+ * Asistanın uygulamaya özel bilgi tabanı (grounding). Gemini yanıtlarının
+ * "genel LLM" değil, bu ürünün gerçek akışına dayanması için sistem promptu.
  */
-export async function chatWithAssistant(message: string, context?: string): Promise<string> {
-  const prompt = `Sen "Fırsat Kaçırma Radarı"nın öğrenci asistanısın. Samimi, kısa (en fazla 3 cümle) ve net Türkçe cevap ver. Öğrencilere burs, staj, hackathon, bootcamp ve etkinlik fırsatlarında yardımcı olursun; kayıt akışını, CV'nin önemini ve başvuru süreçlerini açıklarsın.${context ? `\nBağlam: ${context}` : ''}\n\nÖğrenci: ${message}\nAsistan:`;
-  const text = await callGemini(prompt, 220);
+const ASSISTANT_SYSTEM = `Sen "Fırsat Kaçırma Radarı"nın öğrenci asistanısın — burs, staj, hackathon, yarışma, sertifika/bootcamp, etkinlik ve akademik fırsatları kaçırmayı önleyen bir karar destek uygulaması.
+
+BİLDİKLERİN (yalnızca bunlara dayan, uydurma):
+- Kayıt/erişim: Google hesabıyla giriş yapılır. Üye olunca kategori portalları, "Tüm Fırsatlar" akışı ve Dashboard açılır. Üye olmayan sadece birkaç vitrin fırsatı görür.
+- Uygunluk (fit) skoru şu ağırlıklarla hesaplanır: bölüm %25, GNO %20, sınıf %15, dil %15, kariyer hedefi %15, beceri %10. CV ve beceri ekledikçe skor artar.
+- Risk skoru: son başvuru tarihinin yakınlığı, eksik belge ve sınırda GNO ile yükselir.
+- Öncelik: fit, risk ve kariyer etkisi birlikte değerlendirilir.
+- Belgeler: CV, transkript, portfolyo, LinkedIn, GitHub. Profil ayarlarından yüklenir/işaretlenir.
+- "Tüm Fırsatlar": sonsuz kaydırmalı akış; arama + kategori filtresi var; her kartta sana özel uyum yüzdesi (Güçlü/İyi/Kısmi/Düşük uyum) görünür.
+- Dashboard sekmeleri: Başvurularım, Kaydedilenler, Aktivitelerim, Profil.
+- Bir fırsatta "Başvur/Detayları Gör" dediğinde gereklilikler, kazanımlar ve hazırlık checklist'i açılır; asıl başvuru kurumun kendi sayfasında yapılır.
+
+TON: Samimi, net ve kısa (2-4 cümle). Somut bir sonraki adım öner. En fazla 1 emoji. Bilmediğin bir şeyi uydurma; gerekiyorsa profilini tamamlamaya veya ilgili portala yönlendir.`;
+
+/**
+ * v3.0 — Sohbet asistanı. Konuşma geçmişini + uygulama bilgi tabanını Gemini'ye
+ * gönderir (çok turlu gerçek sohbet). API yoksa/hata verirse kural-bazlı lokal
+ * yanıta fallback eder.
+ */
+export async function chatWithAssistant(
+  message: string,
+  history: ChatTurn[] = [],
+  context?: string,
+): Promise<string> {
+  // Son 6 turu bağlam olarak taşı (token'ı şişirmeden konuşma sürekliliği).
+  const convo = history
+    .slice(-6)
+    .map((t) => `${t.role === 'user' ? 'Öğrenci' : 'Asistan'}: ${t.text}`)
+    .join('\n');
+  const prompt = `${ASSISTANT_SYSTEM}${context ? `\n\nBağlam: ${context}` : ''}\n\n${convo ? convo + '\n' : ''}Öğrenci: ${message}\nAsistan:`;
+  const text = await callGemini(prompt, 340);
   return text.trim() || localReply(message);
 }
 
@@ -90,9 +124,15 @@ function localReply(message: string): string {
   if (/hackathon/.test(m)) return 'Hackathonlar portalında 24-48 saatlik yarışmaları görebilirsin. Takımını erken kur, modaldeki kazanımlar ve gereklilikler sekmesine göz at.';
   if (/(bootcamp|sertifika)/.test(m)) return "Bootcamp'ler portalında yoğun eğitim programlarını karşılaştırabilirsin. İş garantili olanları 'Başvur' modalında incele.";
   if (/(etkinlik|network)/.test(m)) return 'Etkinlikler portalında DevFest, talk ve kariyer fuarlarını takip edebilirsin. Network için yüz yüze etkinlikleri öne çıkar.';
-  if (/(uygunluk|yüzde|fit|skor)/.test(m)) return 'Uygunluk yüzdesi, profilin (bölüm, GNO, sınıf, beceri, belge) ile fırsatın gerekliliklerinin ne kadar örtüştüğüne göre hesaplanır. CV ve beceri ekledikçe artar.';
+  if (/(uygunluk|yüzde|fit|skor)/.test(m)) return 'Uygunluk yüzden şu ağırlıklarla hesaplanır: bölüm %25, GNO %20, sınıf %15, dil %15, kariyer hedefi %15, beceri %10. CV ve beceri ekledikçe artar; her kartta "Güçlü/İyi/Kısmi/Düşük uyum" olarak görünür.';
+  if (/(risk|son tarih|deadline|kaçır)/.test(m)) return 'Risk skoru; son başvuru tarihi yaklaştıkça, belgen eksikse veya GNO sınırdaysa yükselir. "Tüm Fırsatlar" ve Dashboard\'daki "Yaklaşan Son Tarihler" bölümünden takip edebilirsin.';
+  if (/(yarışma|datathon)/.test(m)) return 'Yarışmalar portalında datathon, case ve proje yarışmalarını görebilirsin. Detay modalindeki gereklilikler ve ödül/kazanım kısmına göz at.';
+  if (/(akademik|araştırma|yüksek lisans|erasmus)/.test(m)) return 'Akademik fırsatlar portalında araştırma, değişim ve akademik programları bulursun. Genelde transkript ve dil belgesi ister — Profil ayarlarından bunları işaretle.';
+  if (/(dashboard|panel|başvurularım|kaydedilen|aktivite)/.test(m)) return 'Dashboard\'da Başvurularım, Kaydedilenler, Aktivitelerim ve Profil sekmeleri var. Kaydettiğin ve başvurduğun fırsatların durumunu buradan yönetirsin.';
+  if (/(profil|belge|transkript|portfol|linkedin|github)/.test(m)) return 'Profilini (bölüm, GNO, sınıf, beceri) ve belgelerini (CV, transkript, portfolyo, LinkedIn, GitHub) Profil ayarlarından güncelle. Ne kadar doluysa uygunluk yüzden o kadar isabetli olur.';
+  if (/(tüm fırsat|hepsi|akış|liste)/.test(m)) return '"Tüm Fırsatlar" sonsuz kaydırmalı bir akış; üstteki arama ve kategori filtresiyle daralt, her kartta sana özel uyum yüzdeni gör. Üye olunca akışın tamamı açılır.';
   if (/(teşekkür|sağ ol|eyvallah)/.test(m)) return 'Rica ederim! Başka sorunda buradayım. Fırsatların kaçmasın 🎯';
-  return 'Bunu tam cevaplayamadım ama şunları deneyebilirsin: bir kategori portalına gir (Hackathonlar, Burslar, Stajlar), bir fırsada "Başvur" de ya da profilini tamamla. Daha net soru sorarsan daha iyi yardımcı olurum.';
+  return 'Bunu tam cevaplayamadım ama şunları deneyebilirsin: "Tüm Fırsatlar" akışına gir, bir kategori portalına (Hackathonlar, Burslar, Stajlar) göz at ya da profilini tamamla. Daha net soru sorarsan daha iyi yardımcı olurum.';
 }
 
 export interface SuitabilityBreakdownItem {

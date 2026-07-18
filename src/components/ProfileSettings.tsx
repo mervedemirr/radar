@@ -1,17 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Check, FileText, GraduationCap, Radar, Save, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, FileText, Github, GraduationCap, Linkedin, Radar, Save, Upload, X } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { emptyProfile, loadProfile, saveProfile, type StudentAppProfile } from '../lib/profileStore';
-import { INTEREST_BLURBS } from '../data/categories';
 
-const INTEREST_OPTIONS = [
-  { id: 'burs', label: 'Burs' }, { id: 'staj', label: 'Staj' },
-  { id: 'hackathon', label: 'Hackathon' }, { id: 'yarışma', label: 'Yarışma' },
-  { id: 'sertifika', label: 'Sertifika' }, { id: 'akademik', label: 'Akademik' },
-];
+
 const DOC_OPTIONS = [
-  { key: 'cv', label: 'CV' }, { key: 'transcript', label: 'Transkript' },
+  { key: 'cv', label: 'CV' },
   { key: 'portfolio', label: 'Portfolyo' }, { key: 'linkedin', label: 'LinkedIn' },
   { key: 'github', label: 'GitHub' },
 ] as const;
@@ -28,12 +23,6 @@ export default function ProfileSettings({ onBack }: ProfileSettingsProps) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  function toggleInterest(id: string) {
-    setProfile((p) => ({
-      ...p,
-      interests: p.interests.includes(id) ? p.interests.filter((i) => i !== id) : [...p.interests, id],
-    }));
-  }
   function toggleDoc(key: keyof StudentAppProfile['documents']) {
     setProfile((p) => ({ ...p, documents: { ...p.documents, [key]: !p.documents[key] } }));
   }
@@ -124,22 +113,17 @@ export default function ProfileSettings({ onBack }: ProfileSettingsProps) {
               <textarea id="ps-bio" className="lb-textarea" value={profile.bio ?? ''} onChange={(e) => setProfile({ ...profile, bio: e.target.value })} placeholder="Örn. 3. sınıf YBS öğrencisiyim, veri analizi ve yapay zekaya ilgi duyuyorum. Python ve SQL çalışıyorum, hackathonlara katılmayı seviyorum…" />
             </div>
             <div className="lb-field">
-              <span className="lb-label">İlgi alanların</span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {INTEREST_OPTIONS.map((it) => (
-                  <button key={it.id} type="button" onClick={() => toggleInterest(it.id)} className={`lb-chip ${profile.interests.includes(it.id) ? 'lb-chip--on' : ''}`}>{it.label}</button>
-                ))}
-              </div>
-              {profile.interests.length > 0 && (
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {profile.interests.map((it) => (
-                    <div key={it} className="rounded-[12px] bg-[var(--lb-surface-tint)] p-3">
-                      <p className="text-xs font-bold lb-ink">{INTEREST_OPTIONS.find((o) => o.id === it)?.label ?? it}</p>
-                      <p className="mt-0.5 text-[0.72rem] leading-4 lb-ink-soft">{INTEREST_BLURBS[it] ?? ''}</p>
-                    </div>
-                  ))}
+              <span className="lb-label">Sosyal bağlantılar</span>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <div className="flex items-center gap-2.5 rounded-[14px] border border-[var(--lb-input-border)] bg-[var(--lb-surface)] px-3 py-2">
+                  <Github className="h-4.5 w-4.5 shrink-0 lb-muted" />
+                  <input className="w-full border-none bg-transparent text-sm lb-ink outline-none placeholder:lb-muted" type="url" placeholder="https://github.com/kullanici-adi" value={profile.githubUrl ?? ''} onChange={(e) => setProfile({ ...profile, githubUrl: e.target.value })} />
                 </div>
-              )}
+                <div className="flex items-center gap-2.5 rounded-[14px] border border-[var(--lb-input-border)] bg-[var(--lb-surface)] px-3 py-2">
+                  <Linkedin className="h-4.5 w-4.5 shrink-0 lb-muted" />
+                  <input className="w-full border-none bg-transparent text-sm lb-ink outline-none placeholder:lb-muted" type="url" placeholder="https://linkedin.com/in/kullanici-adi" value={profile.linkedinUrl ?? ''} onChange={(e) => setProfile({ ...profile, linkedinUrl: e.target.value })} />
+                </div>
+              </div>
             </div>
             <div className="lb-field">
               <span className="lb-label">Hazır belgeler</span>

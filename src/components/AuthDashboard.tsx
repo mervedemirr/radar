@@ -10,6 +10,7 @@ import {
   ClipboardList,
   FileCheck2,
   GraduationCap,
+  Home,
   LogOut,
   MapPin,
   Menu,
@@ -40,6 +41,8 @@ interface AuthDashboardProps {
   onViewOpportunity: (opp: Opportunity) => void;
   onLogout: () => void;
   onOpenProfile: () => void;
+  /** Dashboard menüsünden landing (ana sayfa) sayfasına dönüş. */
+  onGoHome: () => void;
   /** Dashboard menüsünden "Tüm Fırsatlar" akış sayfasına geçiş. */
   onOpenAllOpportunities: () => void;
   isAdmin?: boolean;
@@ -88,6 +91,7 @@ export default function AuthDashboard({
   onViewOpportunity,
   onLogout,
   onOpenProfile,
+  onGoHome,
   onOpenAllOpportunities,
   isAdmin = false,
   onOpenAdmin,
@@ -236,6 +240,11 @@ export default function AuthDashboard({
                 </button>
               );
             })}
+            {/* Dashboard → Ana Sayfa (landing) dönüşü. */}
+            <button type="button" onClick={onGoHome} className="lb-dash-nav-item">
+              <Home className="h-[1.05rem] w-[1.05rem]" />
+              <span>Ana Sayfa</span>
+            </button>
             {/* Dashboard → "Tüm Fırsatlar" akışına geçiş (sekme değil, ayrı sayfa). */}
             <button type="button" onClick={onOpenAllOpportunities} className="lb-dash-nav-item">
               <Radar className="h-[1.05rem] w-[1.05rem]" />

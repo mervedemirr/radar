@@ -10,12 +10,14 @@ import {
   ChevronDown,
   Clock3,
   GraduationCap,
-  LogOut,
+  LayoutGrid,
   Radar,
   ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
+  User,
+  Shield,
   Zap,
 } from 'lucide-react';
 import { CATEGORY_NAV_ORDER, CATEGORY_META } from '../data/categories';
@@ -32,6 +34,8 @@ interface LandingPageProps {
   onLogout: () => void;
   onOpenCategory: (category: CategoryKey) => void;
   onOpenAllOpportunities: () => void;
+  onGoToAdminDashboard: () => void;
+  isAdminUser: boolean;
   hasProfile: boolean;
 }
 
@@ -86,6 +90,8 @@ export default function LandingPage({
   onLogout,
   onOpenCategory,
   onOpenAllOpportunities,
+  onGoToAdminDashboard,
+  isAdminUser,
   hasProfile,
 }: LandingPageProps) {
   const { isSignedIn } = useAuth();
@@ -93,8 +99,8 @@ export default function LandingPage({
   // Erişim penceresi: null = kapalı. { opp } = o fırsatın detayı istendi.
   // { opp: null } = "Daha Fazlasını Gör" istendi (belirli bir fırsat yok).
   const [gate, setGate] = useState<{ opp: Opportunity | null } | null>(null);
-  const primaryCtaLabel = isSignedIn ? 'Dashboard' : 'Giriş Yap';
-  const handlePrimaryCta = isSignedIn ? onGoToDashboard : onLogin;
+  const primaryCtaLabel = isSignedIn ? 'Tüm Fırsatları Gör' : 'Giriş Yap';
+  const handlePrimaryCta = isSignedIn ? onOpenAllOpportunities : onLogin;
 
   /** Fırsat detayı üyeye özel. Üye değilse detay açılmaz, erişim penceresi çıkar. */
   const requestViewOpportunity = (opportunity: Opportunity) => {
@@ -198,13 +204,25 @@ export default function LandingPage({
           </nav>
 
           <div className="flex items-center gap-2">
+            {/* Admin-only: sadece demir.merve5570@gmail.com'a görünür */}
+            {isSignedIn && isAdminUser && (
+              <button
+                type="button"
+                onClick={onGoToAdminDashboard}
+                className="lb-btn lb-btn-outline !px-3 border-[rgba(15,169,104,0.4)] text-[var(--lb-emerald)] hover:bg-[rgba(15,169,104,0.08)] !text-xs font-bold"
+                title="Yönetici Paneli"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Yönetici Paneli</span>
+              </button>
+            )}
             {isSignedIn ? (
               <>
-                <button type="button" onClick={onGoToDashboard} className="lb-btn lb-btn-outline !px-4">
-                  Dashboard
+                <button type="button" onClick={onOpenAllOpportunities} className="lb-btn lb-btn-outline !px-4">
+                  <LayoutGrid className="h-4 w-4" /> Tüm Fırsatlar
                 </button>
-                <button type="button" onClick={onLogout} className="lb-btn lb-btn-primary !px-4">
-                  <LogOut className="h-4 w-4" /> Çıkış
+                <button type="button" onClick={onGoToProfile} className="lb-btn lb-btn-primary !px-4">
+                  <User className="h-4 w-4" /> Profil
                 </button>
               </>
             ) : (
@@ -337,6 +355,77 @@ export default function LandingPage({
             </div>
           ))}
         </motion.div>
+      </section>
+
+
+      {/* ÖNE ÇIKAN FIRSATLAR — öğrenciye somut, cazip seçkiler (mevcut token/renkler) */}
+      <section className="lb-shell py-16 md:py-20">
+        <motion.div {...reveal} className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-xl">
+            <span className="lb-kicker">Senin için seçtiklerimiz</span>
+            <h2 className="display-font mt-2 text-[clamp(1.8rem,3.6vw,2.6rem)] font-bold tracking-[-0.03em] lb-ink lb-text-balance">
+              Şu an öne çıkan fırsatlar
+            </h2>
+            <p className="mt-3 text-base lb-ink-soft">
+              Yüksek kariyer etkili ve son tarihi yaklaşan fırsatlar — bir öğrenci için gerçekten değeri olanlar burada.
+            </p>
+          </div>
+          <button type="button" onClick={requestAllOpportunities} className="lb-btn lb-btn-outline">
+            Tüm fırsatları gör <ArrowRight className="h-4 w-4" />
+          </button>
+        </motion.div>
+
+        <div className="mt-9 grid gap-4 md:grid-cols-2">
+          {featuredOpps.map((o, index) => {
+            const fit = calcFitScore(MOCK_PREVIEW_STUDENT, o);
+            const days = getDaysRemaining(o.deadline);
+            const urgency = days <= 7 ? 'lb-pill-coral' : days <= 21 ? 'lb-pill-amber' : 'lb-pill-emerald';
+            return (
+              <motion.button
+                key={o.id}
+                {...reveal}
+                transition={{ ...reveal.transition, delay: index * 0.08 }}
+                type="button"
+                onClick={() => requestViewOpportunity(o)}
+                className="lb-card group flex flex-col p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-[var(--lb-shadow-lg)]"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className={`lb-pill ${categoryTone(o.category)}`}>{o.category}</span>
+                  <span className={`lb-pill ${urgency}`}>
+                    <CalendarClock className="h-3 w-3" /> {days <= 0 ? 'bugün' : `${days} gün`}
+                  </span>
+                </div>
+                <h3 className="mt-4 text-lg font-extrabold leading-snug lb-ink transition-colors group-hover:text-[var(--lb-emerald)] lb-text-balance">
+                  {o.title}
+                </h3>
+                <p className="mt-1 text-sm font-semibold lb-muted">{o.organization ?? o.company}</p>
+                <p className="mt-3 line-clamp-2 text-sm leading-6 lb-ink-soft">{o.summary ?? o.description}</p>
+
+                <div className="mt-5 flex items-center gap-4 border-t border-[var(--lb-stroke)] pt-4">
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[0.7rem] font-bold uppercase tracking-wide lb-muted">Sana uyum</span>
+                      <span className="display-font text-sm font-bold lb-ink">%{fit}</span>
+                    </div>
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--lb-surface-tint)]">
+                      <div className="h-full rounded-full bg-[var(--lb-emerald)]" style={{ width: `${fit}%` }} />
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-center">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(15,169,104,0.08)] px-2.5 py-1 text-xs font-bold text-[var(--lb-emerald)]">
+                      <TrendingUp className="h-3.5 w-3.5" /> {o.careerImpact}/10
+                    </span>
+                    <p className="mt-1 text-[0.65rem] font-semibold uppercase tracking-wide lb-muted">Kariyer</p>
+                  </div>
+                </div>
+
+                <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[var(--lb-emerald)]">
+                  İncele <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
       </section>
 
 

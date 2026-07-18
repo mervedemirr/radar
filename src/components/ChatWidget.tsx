@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MessageCircle, Send, Sparkles, X } from 'lucide-react';
-import { chatWithAssistant } from '../utils/gemini';
+import { chatWithAssistant, type ChatTurn } from '../utils/gemini';
 
 interface Msg { id: string; role: 'user' | 'bot'; text: string; }
 
-const GREETING = "Selam! Ben Fırsat Radarı asistanın 🤖 Burs, staj, hackathon, CV ya da başvuru hakkında soru sorabilirsin. 'Nasıl başlamalıyım?' diye de sorabilirsin.";
+const GREETING = "Selam! Ben Fırsat Radarı asistanın 🤖 Burs, staj, hackathon, uygunluk yüzden, CV ya da başvuru hakkında soru sorabilirsin. Aşağıdaki hazır sorulardan biriyle de başlayabilirsin.";
+
+/** Sohbeti yönlendiren hazır sorular — konuşmayı bilgi odaklı başlatır. */
+const SUGGESTIONS = [
+  'Nasıl başlamalıyım?',
+  'Uygunluk yüzdesi nasıl hesaplanıyor?',
+  'Burs mu staj mı bana uygun?',
+  'CV neden önemli?',
+  'Son tarihleri nasıl kaçırmam?',
+];
 
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
@@ -18,20 +27,29 @@ export default function ChatWidget() {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [msgs, open]);
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const t = input.trim();
+  async function sendText(raw: string) {
+    const t = raw.trim();
     if (!t || busy) return;
+    // Geçmişi (mevcut mesajlar) bağlam olarak taşı — çok turlu gerçek sohbet.
+    const history: ChatTurn[] = msgs.map((m) => ({ role: m.role, text: m.text }));
     setMsgs((m) => [...m, { id: crypto.randomUUID(), role: 'user', text: t }]);
     setInput('');
     setBusy(true);
     try {
-      const reply = await chatWithAssistant(t);
+      const reply = await chatWithAssistant(t, history);
       setMsgs((m) => [...m, { id: crypto.randomUUID(), role: 'bot', text: reply || 'Bir sorun oldu, tekrar dener misin?' }]);
     } finally {
       setBusy(false);
     }
   }
+
+  function send(e: FormEvent) {
+    e.preventDefault();
+    void sendText(input);
+  }
+
+  // Öneri chip'leri: yalnızca son mesaj asistandan geldiğinde ve yazmıyorken göster.
+  const showSuggestions = !busy && msgs[msgs.length - 1]?.role === 'bot';
 
   return (
     <>
@@ -83,7 +101,21 @@ export default function ChatWidget() {
               )}
               <div ref={endRef} />
             </div>
-            <form onSubmit={send} className="flex items-center gap-2 border-t border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3 py-3">
+            {showSuggestions && (
+              <div className="flex gap-2 overflow-x-auto border-t border-[var(--lb-stroke)] bg-[var(--lb-surface)] px-3 pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => void sendText(s)}
+                    className="shrink-0 rounded-full border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)] px-3 py-1.5 text-xs font-semibold lb-ink-soft transition hover:border-[var(--lb-emerald)] hover:text-[var(--lb-emerald)]"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form onSubmit={send} className={`flex items-center gap-2 bg-[var(--lb-surface)] px-3 py-3 ${showSuggestions ? '' : 'border-t border-[var(--lb-stroke)]'}`}>
               <input
                 className="flex-1 rounded-[14px] border border-[var(--lb-input-border)] bg-[var(--lb-input-bg)] px-3 py-2.5 text-sm lb-ink outline-none focus-visible:border-[var(--lb-input-border-focus)] focus-visible:shadow-[0_0_0_4px_var(--lb-input-focus-ring)]"
                 value={input}

@@ -6,7 +6,7 @@
  * Tüm fonksiyonlar "best-effort"tir: ağ/sunucu hatasında fırlatır ama çağıran
  * localStorage optimistic state'i korur.
  */
-import type { ApplicationTracking } from '../types';
+import type { ApplicationTracking, Opportunity } from '../types';
 import type { StudentAppProfile as AppProfile } from './profileStore';
 
 async function getToken(): Promise<string | null> {
@@ -121,3 +121,71 @@ export async function submitRegistrationRemote(input: {
   });
   if (!res.ok) throw new Error(`registration failed: ${res.status}`);
 }
+
+/* ── Opportunities (Canlı Fırsatlar Veritabanı) ── */
+
+export async function fetchOpportunitiesRemote(): Promise<Opportunity[]> {
+  const res = await serverFetch('/api/opportunities');
+  if (!res.ok) throw new Error(`opportunities load failed: ${res.status}`);
+  const { opportunities } = (await res.json()) as { opportunities: Opportunity[] };
+  return opportunities ?? [];
+}
+
+export async function saveOpportunityRemote(opportunity: Opportunity): Promise<void> {
+  const res = await serverFetch('/api/opportunities', {
+    method: 'POST',
+    body: JSON.stringify({ opportunity }),
+  });
+  if (!res.ok) throw new Error(`opportunity save failed: ${res.status}`);
+}
+
+export async function deleteOpportunityRemote(id: string): Promise<void> {
+  const res = await serverFetch(`/api/opportunities/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(`opportunity delete failed: ${res.status}`);
+}
+
+/* ── Admin Dashboard Metrikleri ── */
+
+export interface OpportunityStatDto {
+  id: string;
+  title: string;
+  company: string;
+  category: string;
+  visitCount: number;
+  participantCount: number;
+  savedCount: number;
+  isActive: boolean;
+}
+
+export interface AdminDashboardDto {
+  totalStudents: number;
+  activeHackathons: number;
+  activeBurs: number;
+  activeUsers24h: number;
+  totalParticipants: number;
+  opportunityStats: OpportunityStatDto[];
+  recentSignups: Array<{
+    name: string;
+    email: string | null;
+    lastSeen: string | null;
+  }>;
+  generatedAt: string;
+}
+
+/**
+ * Admin-only: platform büyüme metriklerini çeker.
+ * x-admin-email başlığı server-side'da sert e-posta kontrolüne tabi tutulur.
+ * Sadece 'demir.merve5570@gmail.com' için 200 döner, diğerleri 403 alır.
+ */
+export async function fetchAdminStats(email: string): Promise<AdminDashboardDto> {
+  const res = await serverFetch('/api/admin/stats', {
+    headers: { 'x-admin-email': email },
+  });
+  if (res.status === 403) throw new Error('admin_forbidden');
+  if (!res.ok) throw new Error(`admin stats failed: ${res.status}`);
+  const { stats } = (await res.json()) as { stats: AdminDashboardDto };
+  return stats;
+}
+

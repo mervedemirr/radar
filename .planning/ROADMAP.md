@@ -245,6 +245,17 @@ görsel kart olarak (hackathon/burs/etkinlik) + öne çıkan fırsatlar. Uygulam
 **Plans**: 1 plan
 - [ ] 04-01: Landing haber/kategori showcase.
 
+#### Phase 10: Yönetici Paneli & Hackathon Ziyaret Analitiği
+**Goal**: Yönetici panelini hackathon ziyaret/katılım metrikleri ve tüm fırsatların yönetimini içeren bir kontrol odasına dönüştür.
+**Requirements**: v5-ADMIN-01..03
+**Plans**: 5 plans
+- [x] 10-01: Yönetici paneli ve ziyaret analitiği.
+- [x] 10-02: Yönetici paneli görsel revizyonu (Landing Page tasarımı).
+- [x] 10-03: Yönetici paneli veri yoğunluğu ve SaaS yerleşimi iyileştirmesi.
+- [x] 10-04: Yönetici paneli renk haritalamaları ve değişken uyumu.
+- [x] 10-05: Genel fırsat etkileşim analitiği (ziyaret ve kayıt izleme).
+
+
 ## Progress (v5.0)
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -253,3 +264,5 @@ görsel kart olarak (hackathon/burs/etkinlik) + öne çıkan fırsatlar. Uygulam
 | 2. Kariyer → Bio | v5.0 | 0/1 | Not started | - |
 | 3. Dashboard menü + zengin | v5.0 | 0/1 | Not started | - |
 | 4. Landing haber showcase | v5.0 | 0/1 | Not started | - |
+| 10. Yönetici Paneli & Analitik | v5.0 | 5/5 | Completed | 2026-07-18 |
+

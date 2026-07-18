@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, Bookmark, CalendarClock, CheckCircle2, Lock, MapPin, Radar, Sparkles } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarClock, CheckCircle2, LayoutGrid, Lock, MapPin, Radar, Sparkles } from 'lucide-react';
 import type { CategoryKey, Opportunity } from '../types';
 import { CATEGORY_META, CATEGORY_NAV_ORDER } from '../data/categories';
 import { getDaysRemaining } from '../utils/scoring';
@@ -19,6 +19,7 @@ interface CategoryPortalProps {
   savedIds: string[];
   onBack: () => void;
   onOpenCategory: (c: CategoryKey) => void;
+  onOpenAllOpportunities: () => void;
   onLogin: () => void;
   onAuthed: () => void;
   onGoToDashboard: () => void;
@@ -58,6 +59,7 @@ export default function CategoryPortal({
   savedIds,
   onBack,
   onOpenCategory,
+  onOpenAllOpportunities,
   onLogin,
   onAuthed,
   onGoToDashboard,
@@ -122,6 +124,15 @@ export default function CategoryPortal({
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenAllOpportunities}
+              className="lb-btn lb-btn-outline !px-3"
+              aria-label="Tüm Fırsatlar"
+            >
+              <LayoutGrid className="h-4 w-4" />
+              <span className="hidden sm:inline">Tüm Fırsatlar</span>
+            </button>
             {isSignedIn ? (
               <button type="button" onClick={onGoToDashboard} className="lb-btn lb-btn-primary !px-4">
                 Dashboard <ArrowRight className="h-4 w-4" />
@@ -364,8 +375,8 @@ export default function CategoryPortal({
               </div>
             )}
             <div className="mt-8 flex justify-center">
-              <button type="button" onClick={onGoToDashboard} className="lb-btn lb-btn-outline">
-                Dashboard'da tüm fırsatları incele <ArrowRight className="h-4 w-4" />
+              <button type="button" onClick={onOpenAllOpportunities} className="lb-btn lb-btn-outline">
+                Tüm Fırsatları Gör <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </section>

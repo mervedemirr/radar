@@ -21,6 +21,8 @@ export interface StudentAppProfile {
   documents: { cv: boolean; transcript: boolean; portfolio: boolean; linkedin: boolean; github: boolean };
   cvFileName?: string;
   bio?: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
   updatedAt: string;
 }
 
@@ -42,6 +44,8 @@ export function emptyProfile(): StudentAppProfile {
     interests: [],
     skills: [],
     documents: defaultDocs(),
+    githubUrl: '',
+    linkedinUrl: '',
     updatedAt: '',
   };
 }

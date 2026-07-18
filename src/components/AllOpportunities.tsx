@@ -6,6 +6,7 @@ import {
   Bookmark,
   CalendarClock,
   Flame,
+  Home,
   Loader2,
   Lock,
   Radar,
@@ -25,6 +26,7 @@ interface AllOpportunitiesProps {
   savedIds: string[];
   visitedIds: string[];
   onBack: () => void;
+  onGoHome: () => void;
   onLogin: () => void;
   onViewOpportunity: (opp: Opportunity) => void;
   onToggleSaveOpportunity: (oppId: string) => void;
@@ -57,6 +59,35 @@ const categoryLabel = (c: string) =>
 const urgencyPill = (days: number): string =>
   days <= 7 ? "lb-pill-coral" : days <= 21 ? "lb-pill-amber" : "lb-pill-emerald";
 
+/** Uyum yüzdesini LinkedIn tarzı bir kademeye çevirir (etiket + renk + izole track). */
+function fitTier(score: number): { label: string; color: string; track: string } {
+  if (score >= 75) return { label: "Güçlü uyum", color: "var(--lb-emerald)", track: "rgba(15,169,104,0.16)" };
+  if (score >= 50) return { label: "İyi uyum", color: "var(--lb-emerald)", track: "rgba(15,169,104,0.12)" };
+  if (score >= 25) return { label: "Kısmi uyum", color: "var(--lb-warning)", track: "rgba(245,165,36,0.18)" };
+  return { label: "Düşük uyum", color: "var(--lb-danger)", track: "rgba(239,83,80,0.16)" };
+}
+
+/** Kart içi uyum göstergesi — LinkedIn "profiliniz bu ilanla eşleşiyor" bandına benzer. */
+function MatchMeter({ score }: { score: number }) {
+  const tier = fitTier(score);
+  return (
+    <div className="rounded-xl border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)] px-3 py-2.5">
+      <div className="flex items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold" style={{ color: tier.color }}>
+          <Radar className="h-3.5 w-3.5" /> {tier.label}
+        </span>
+        <span className="text-xs font-extrabold lb-ink">%{score}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: tier.track }}>
+        <div
+          className="h-full rounded-full transition-[width] duration-500"
+          style={{ width: `${Math.max(4, score)}%`, background: tier.color }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function LogoPlaceholder({ name, className }: { name: string; className?: string }) {
   const initial = name.charAt(0).toLocaleUpperCase("tr") || "?";
   return (
@@ -87,7 +118,7 @@ function SkeletonCard() {
 }
 
 export default function AllOpportunities({
-  opportunities, isSignedIn, savedIds, visitedIds, onBack, onLogin,
+  opportunities, isSignedIn, savedIds, visitedIds, onBack, onGoHome, onLogin,
   onViewOpportunity, onToggleSaveOpportunity, onOpenProfile,
 }: AllOpportunitiesProps) {
   const { user } = useAuth();
@@ -340,7 +371,7 @@ export default function AllOpportunities({
                       {categoryLabel(opp.category)}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-extrabold text-[var(--lb-emerald)]">%{fit}</span>
+                  <span className="shrink-0 text-xs font-extrabold" style={{ color: fitTier(fit).color }}>%{fit}</span>
                 </button>
               </li>
             ))}
@@ -373,7 +404,9 @@ export default function AllOpportunities({
             <ArrowLeft className="h-4 w-4" /> Geri
           </button>
           <h1 className="display-font text-lg font-bold tracking-tight lb-ink">Tüm Fırsatlar</h1>
-          <div className="w-[4.5rem]" />
+          <button type="button" onClick={onGoHome} className="lb-btn lb-btn-outline !px-3" aria-label="Ana Sayfa">
+            <Home className="h-4 w-4" /> <span className="hidden sm:inline">Ana Sayfa</span>
+          </button>
         </div>
       </header>
 
@@ -397,9 +430,9 @@ export default function AllOpportunities({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="lb-card mb-5 p-4"
+              className="lb-card mb-4 flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center"
             >
-              <div className="relative">
+              <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 lb-muted" />
                 <input
                   type="text"
@@ -407,26 +440,21 @@ export default function AllOpportunities({
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Fırsat, kurum veya anahtar kelime ara..."
                   aria-label="Fırsat ara"
-                  className="field-input w-full pl-9"
+                  className="field-input !min-h-[2.75rem] w-full !py-2 pl-9"
                 />
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <select
+                value={filter}
+                onChange={(e) => setFilter(e.target.value as typeof filter)}
+                aria-label="Kategoriye göre filtrele"
+                className="field-select !min-h-[2.75rem] !py-2 sm:w-52"
+              >
                 {categoryOptions.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setFilter(c)}
-                    aria-pressed={filter === c}
-                    className={"rounded-full border px-3 py-1 text-xs font-semibold transition " + (
-                      filter === c
-                        ? "border-[var(--lb-emerald)] bg-[var(--lb-emerald)] text-white"
-                        : "border-[var(--lb-stroke)] bg-white text-[var(--lb-ink)] hover:border-[var(--lb-emerald)] hover:text-[var(--lb-emerald)]"
-                    )}
-                  >
-                    {c === "all" ? "Tümü" : categoryLabel(c)}
-                  </button>
+                  <option key={c} value={c}>
+                    {c === "all" ? "Tüm kategoriler" : categoryLabel(c)}
+                  </option>
                 ))}
-              </div>
+              </select>
             </motion.div>
 
             {!isSignedIn && (
@@ -479,35 +507,40 @@ export default function AllOpportunities({
                         <p className="text-xs font-semibold lb-muted">{opportunity.company}</p>
                         <p className="mt-2 line-clamp-2 text-sm leading-5 lb-ink-soft">{opportunity.summary ?? opportunity.description}</p>
 
-                        <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                          {fitScore !== null ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(15,169,104,0.08)] px-2.5 py-1 text-xs font-bold text-[var(--lb-emerald)]">
-                              <Radar className="h-3 w-3" /> Uyum %{fitScore}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={onLogin}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--lb-surface-tint)] px-2.5 py-1 text-xs font-bold lb-muted transition hover:text-[var(--lb-emerald)]"
-                            >
-                              <Radar className="h-3 w-3" /> Uyumunu gör
-                            </button>
-                          )}
+                        {fitScore !== null ? (
+                          <div className="mt-3">
+                            <MatchMeter score={fitScore} />
+                          </div>
+                        ) : isSignedIn ? (
                           <button
                             type="button"
-                            onClick={() => requestToggleSave(opportunity)}
-                            className={"lb-btn !px-3 !py-1.5 text-xs " + (isSaved ? "lb-btn-primary" : "lb-btn-outline")}
-                            aria-pressed={isSaved}
+                            onClick={onOpenProfile}
+                            className="mt-3 flex w-full items-center justify-between rounded-xl border border-dashed border-[var(--lb-stroke-strong)] bg-[var(--lb-surface-tint)] px-3 py-2.5 text-left transition hover:border-[var(--lb-emerald)]"
                           >
-                            <Bookmark className={"h-3.5 w-3.5 " + (isSaved ? "fill-current" : "")} />
-                            {isSaved ? "Kaydedildi" : "Kaydet"}
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold lb-muted">
+                              <Radar className="h-3.5 w-3.5" /> Sana özel uyum yüzdesini gör
+                            </span>
+                            <span className="text-xs font-bold text-[var(--lb-emerald)]">Profili tamamla</span>
                           </button>
+                        ) : null}
+
+                        <div className="mt-3 flex items-center gap-2.5">
                           <button
                             type="button"
                             onClick={() => requestViewOpportunity(opportunity)}
-                            className="lb-btn lb-btn-outline !px-3 !py-1.5 text-xs"
+                            className="lb-btn lb-btn-primary flex-1 !py-2 text-sm"
                           >
                             Detayları Gör <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => requestToggleSave(opportunity)}
+                            className={"lb-btn !px-3 !py-2 " + (isSaved ? "lb-btn-primary" : "lb-btn-outline")}
+                            aria-pressed={isSaved}
+                            aria-label={isSaved ? "Kaydedildi" : "Kaydet"}
+                            title={isSaved ? "Kaydedildi" : "Kaydet"}
+                          >
+                            <Bookmark className={"h-4 w-4 " + (isSaved ? "fill-current" : "")} />
                           </button>
                         </div>
                       </div>
