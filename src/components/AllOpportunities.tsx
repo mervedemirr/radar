@@ -6,6 +6,7 @@ import {
   Bookmark,
   CalendarClock,
   Flame,
+  GraduationCap,
   Home,
   Loader2,
   Lock,
@@ -13,11 +14,16 @@ import {
   Search,
   Sparkles,
   User,
+  Rocket,
+  Award,
+  Briefcase,
+  CalendarDays,
 } from "lucide-react";
-import type { Opportunity } from "../types";
+import RadarBrandIcon from './RadarBrandIcon';
+import type { Opportunity, StudentProfile } from "../types";
 import { useAuth } from "../lib/auth";
 import { loadProfile, toStudentProfile, type StudentAppProfile } from "../lib/profileStore";
-import { calcFitScore, getDaysRemaining } from "../utils/scoring";
+import { calcFitScore, getDaysRemaining, getUniversitySocialProof } from "../utils/scoring";
 import AuthGateModal from "./AuthGateModal";
 
 interface AllOpportunitiesProps {
@@ -53,6 +59,7 @@ const categoryLabel = (c: string) =>
   ({
     burs: "Burs", staj: "Staj", hackathon: "Hackathon", etkinlik: "Etkinlik",
     yarışma: "Yarışma", sertifika: "Sertifika", akademik: "Akademik",
+    bootcamp: "Bootcamp",
   }[c] ?? c);
 
 /** Son tarihe kalan güne göre aciliyet rozeti (dashboard ile aynı eşikler). */
@@ -130,7 +137,22 @@ export default function AllOpportunities({
   const scoringProfile = useMemo(() => toStudentProfile(memberProfile), [memberProfile]);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | Opportunity["category"]>("all");
+  const [filter, setFilter] = useState<"all" | Opportunity["category"] | "bootcamp" | "etkinlik">("all");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setShowSuggestions(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
   // Erişim penceresi: null = kapalı.
   const [gate, setGate] = useState<{ opp: Opportunity | null } | null>(null);
 
@@ -159,7 +181,15 @@ export default function AllOpportunities({
 
   const feedOpportunities = useMemo(() => {
     let list = activeOpportunities;
-    if (filter !== "all") list = list.filter((o) => o.category === filter);
+    if (filter !== "all") {
+      if (filter === "bootcamp") {
+        list = list.filter((o) => o.category === "sertifika" || /bootcamp/i.test(o.title));
+      } else if (filter === "etkinlik") {
+        list = list.filter((o) => o.category === "yarışma" || o.category === "akademik");
+      } else {
+        list = list.filter((o) => o.category === filter);
+      }
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter((o) =>
@@ -238,8 +268,8 @@ export default function AllOpportunities({
       .slice(0, 3);
   }, [activeOpportunities, scoringProfile]);
 
-  const categoryOptions: Array<"all" | Opportunity["category"]> =
-    ["all", "burs", "staj", "hackathon", "yarışma", "sertifika", "akademik"];
+  const categoryOptions: Array<"all" | Opportunity["category"] | "bootcamp" | "etkinlik"> =
+    ["all", "staj", "burs", "hackathon", "bootcamp", "etkinlik"];
 
   const profileName = memberProfile?.fullName || user?.fullName || "Öğrenci";
   const profileUniversity = memberProfile?.university || "Üniversite bilgisi ekle";
@@ -430,24 +460,54 @@ export default function AllOpportunities({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="lb-card mb-4 flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center"
+              className="lb-card mb-4 flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center relative z-30"
             >
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 lb-muted" />
+              <div ref={searchContainerRef} className="relative flex-1 z-40">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  onFocus={() => setShowSuggestions(true)}
+                  onClick={() => setShowSuggestions(true)}
                   placeholder="Fırsat, kurum veya anahtar kelime ara..."
                   aria-label="Fırsat ara"
-                  className="field-input !min-h-[2.75rem] w-full !py-2 pl-9"
+                  className="field-input !min-h-[2.75rem] w-full !py-2 pl-9 !text-slate-900"
                 />
+                {showSuggestions && (
+                  <div className="absolute left-0 right-0 top-full z-50 mt-1.5 rounded-xl border border-[var(--lb-stroke)] bg-white p-2 shadow-xl animate-in fade-in slide-in-from-top-1 duration-200">
+                    <p className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Navigasyon Başlıkları</p>
+                    <div className="grid grid-cols-1 gap-0.5">
+                      {[
+                        { key: "hackathon", label: "Hackathonlar", icon: Rocket },
+                        { key: "burs", label: "Burslar", icon: Award },
+                        { key: "staj", label: "Stajlar", icon: Briefcase },
+                        { key: "bootcamp", label: "Bootcamp'ler", icon: Flame },
+                        { key: "etkinlik", label: "Etkinlikler", icon: CalendarDays },
+                      ].map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setFilter(item.key as any);
+                            setSearch("");
+                            setShowSuggestions(false);
+                          }}
+                          className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-900 hover:text-black transition hover:bg-slate-100 cursor-pointer"
+                        >
+                          <item.icon className="h-4 w-4 text-slate-500" />
+                          <span>{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               <select
                 value={filter}
                 onChange={(e) => setFilter(e.target.value as typeof filter)}
                 aria-label="Kategoriye göre filtrele"
-                className="field-select !min-h-[2.75rem] !py-2 sm:w-52"
+                className="field-select !min-h-[2.75rem] !py-2 sm:w-52 !text-slate-900"
               >
                 {categoryOptions.map((c) => (
                   <option key={c} value={c}>
@@ -464,8 +524,8 @@ export default function AllOpportunities({
                 transition={{ duration: 0.3 }}
                 className="lb-card mb-5 p-6 text-center"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
-                  <Radar className="h-6 w-6" />
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full">
+                  <RadarBrandIcon className="h-12 w-12 rounded-full" />
                 </div>
                 <h3 className="mt-3 display-font text-lg font-bold lb-ink">Fırsatları görmek için giriş yap</h3>
                 <p className="mt-2 text-sm lb-ink-soft">

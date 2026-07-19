@@ -91,6 +91,7 @@ BİLDİKLERİN (yalnızca bunlara dayan, uydurma):
 - "Tüm Fırsatlar": sonsuz kaydırmalı akış; arama + kategori filtresi var; her kartta sana özel uyum yüzdesi (Güçlü/İyi/Kısmi/Düşük uyum) görünür.
 - Dashboard sekmeleri: Başvurularım, Kaydedilenler, Aktivitelerim, Profil.
 - Bir fırsatta "Başvur/Detayları Gör" dediğinde gereklilikler, kazanımlar ve hazırlık checklist'i açılır; asıl başvuru kurumun kendi sayfasında yapılır.
+- Dinamik Bağlam (Context): Sana parametre olarak giriş yapan öğrencinin Supabase profili (ad, bölüm, GNO, yüklü belgeler) ve sistemdeki bazı aktif ilanlar verilecektir. Öğrenci kendi profili, eksik belgeleri, uygunluğu veya sistemdeki ilanlar hakkında soru sorduğunda, bu dinamik bilgileri kullanarak kişiselleştirilmiş ve kesin cevaplar ver. Örneğin öğrenci "Hangi hackathonlar var?" dediğinde bağlamdaki hackathonları listele veya "CV'm yüklü mü?" dediğinde durumunu söyle.
 
 TON: Samimi, net ve kısa (2-4 cümle). Somut bir sonraki adım öner. En fazla 1 emoji. Bilmediğin bir şeyi uydurma; gerekiyorsa profilini tamamlamaya veya ilgili portala yönlendir.`;
 

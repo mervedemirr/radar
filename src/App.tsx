@@ -130,7 +130,7 @@ export default function App() {
     }
 
     // Try fetching live opportunities from Supabase
-    fetchOpportunitiesRemote()
+    fetchOpportunitiesRemote(isAdminUser)
       .then((remoteOpps) => {
         if (remoteOpps && remoteOpps.length > 0) {
           setOpportunities(remoteOpps);
@@ -522,7 +522,7 @@ export default function App() {
       )}
 
       {/* v3.0 — Global chat widget (landing + post-auth) */}
-      <ChatWidget />
+      <ChatWidget studentProfile={isSignedIn ? modalStudent : null} opportunities={opportunities} />
     </div>
   );
 }

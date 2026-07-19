@@ -20,6 +20,7 @@ import {
   Shield,
   Zap,
 } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import { CATEGORY_NAV_ORDER, CATEGORY_META } from '../data/categories';
 import type { CategoryKey } from '../types';
 import { useAuth } from '../lib/auth';
@@ -180,10 +181,9 @@ export default function LandingPage({
       {/* NAV */}
       <header className="sticky top-0 z-50 border-b border-[var(--lb-stroke)] bg-[rgba(247,250,244,0.82)] backdrop-blur-xl">
         <div className="lb-shell flex min-h-[72px] items-center justify-between gap-4 py-3">
-          <a href="#" className="flex items-center gap-3">
-            <div className="relative flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
-              <Radar className="h-5 w-5" />
-              <span className="lb-dot absolute -right-0.5 -top-0.5" style={{ background: 'var(--lb-emerald)' }} />
+          <a href="#" className="flex items-center gap-2.5">
+            <div className="relative flex items-center">
+              <RadarBrandIcon className="h-10 w-10" />
             </div>
             <div className="leading-tight">
               <p className="display-font text-[0.95rem] font-bold tracking-tight lb-ink">Fırsat Kaçırma Radarı</p>
@@ -296,8 +296,8 @@ export default function LandingPage({
               <span className="absolute left-[28%] top-[58%] flex h-2.5 w-2.5 rounded-full bg-[var(--lb-warning)] shadow-[0_0_0_4px_rgba(245,165,36,0.18)]" />
               <span className="absolute left-[72%] top-[64%] flex h-2.5 w-2.5 rounded-full bg-[var(--lb-signal)] shadow-[0_0_0_4px_rgba(184,242,62,0.22)]" />
               {/* Center node */}
-              <div className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--lb-ink)] text-[var(--lb-bg-lime)] shadow-[0_8px_24px_rgba(11,61,63,0.28)]">
-                <Radar className="h-6 w-6" />
+              <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_8px_24px_rgba(11,61,63,0.28)] rounded-full">
+                <RadarBrandIcon className="h-14 w-14 rounded-full" />
               </div>
             </div>
 
@@ -336,7 +336,7 @@ export default function LandingPage({
 
 
       {/* STATS BAR */}
-      <section className="lb-shell -mt-6 relative z-10">
+      <section className="lb-shell mt-12 mb-6 relative z-10">
         <motion.div {...reveal} className="lb-card grid grid-cols-2 divide-y divide-[var(--lb-stroke)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           {[
             { label: 'Aktif fırsat', value: heroStats[0].value, icon: Target },
@@ -616,7 +616,7 @@ export default function LandingPage({
           <div className="grid gap-8 text-sm md:grid-cols-[1.4fr_1fr_1fr_1fr]">
             <div>
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]"><Radar className="h-5 w-5" /></div>
+                <RadarBrandIcon className="h-9 w-9 rounded-[12px]" />
                 <p className="display-font text-base font-bold lb-ink">Fırsat Kaçırma Radarı</p>
               </div>
               <p className="mt-3 max-w-xs lb-muted">Öğrenciler için fırsat takibi ve karar destek aracı. Hiçbir fırsat kaçmasın.</p>

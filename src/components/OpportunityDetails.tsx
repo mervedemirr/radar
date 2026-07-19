@@ -9,6 +9,8 @@ import {
   getDaysRemaining,
   getMissingDocuments,
   getMissingSkills,
+  getSuitabilityJustification,
+  getUniversitySocialProof,
 } from '../utils/scoring';
 import {
   ArrowUpRight,
@@ -16,6 +18,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  GraduationCap,
   MapPin,
   Radar,
   Sparkles,
@@ -64,6 +67,8 @@ export default function OpportunityDetails({
   const impact = calculateCareerImpactScore(student, opportunity);
   const missingDocs = getMissingDocuments(student, opportunity);
   const missingSkills = getMissingSkills(student, opportunity);
+  const suitabilityJustification = getSuitabilityJustification(student, opportunity);
+  const socialProof = getUniversitySocialProof(student?.university, opportunity.id);
   const [checklist, setChecklist] = useState<{ id: string; text: string; checked: boolean }[]>([]);
 
   useEffect(() => {
@@ -163,17 +168,33 @@ export default function OpportunityDetails({
         {/* BODY */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
           {/* Match % */}
-          <div className="lb-card-tint flex items-center gap-4 rounded-[20px] p-4">
-            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[var(--lb-surface)]">
-              <span className="display-font text-xl font-bold lb-ink">{match}</span>
-              <span className="absolute -bottom-0.5 text-[0.6rem] font-bold lb-muted">%</span>
+          <div className="lb-card-tint flex flex-col gap-3 rounded-[20px] p-4">
+            <div className="flex items-center gap-4">
+              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[var(--lb-surface)]">
+                <span className="display-font text-xl font-bold lb-ink">{match}</span>
+                <span className="absolute -bottom-0.5 text-[0.6rem] font-bold lb-muted">%</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[0.7rem] font-bold uppercase tracking-wide lb-muted">Sana uygunluk</p>
+                <p className="display-font text-base font-bold lb-ink">{matchLevel} uyum</p>
+                <p className="mt-0.5 text-xs lb-ink-soft">{missingDocs.length + missingSkills.length === 0 ? 'Eksik yok — başvurmaya hazırsın.' : `${missingDocs.length} belge + ${missingSkills.length} beceri eksik.`}</p>
+              </div>
+              <span className={`lb-pill ${matchPill} ml-auto self-start`}>{matchLevel}</span>
             </div>
-            <div className="min-w-0">
-              <p className="text-[0.7rem] font-bold uppercase tracking-wide lb-muted">Sana uygunluk</p>
-              <p className="display-font text-base font-bold lb-ink">{matchLevel} uyum</p>
-              <p className="mt-0.5 text-xs lb-ink-soft">{missingDocs.length + missingSkills.length === 0 ? 'Eksik yok — başvurmaya hazırsın.' : `${missingDocs.length} belge + ${missingSkills.length} beceri eksik.`}</p>
+            
+            {/* AI Match Justification & Social Proof */}
+            <div className="mt-1 border-t border-[rgba(11,61,63,0.08)] pt-3 text-xs leading-5 lb-ink-soft space-y-2">
+              <div className="flex items-start gap-2">
+                <Sparkles className="h-4 w-4 text-[var(--lb-emerald)] shrink-0 mt-0.5" />
+                <p dangerouslySetInnerHTML={{ __html: suitabilityJustification.replace(/\*\*(.*?)\*\*/g, '<strong class="font-extrabold text-[var(--lb-ink)]">$1</strong>') }} />
+              </div>
+              {socialProof && (
+                <div className="flex items-start gap-2 font-semibold text-[var(--lb-emerald)]">
+                  <GraduationCap className="h-4 w-4 shrink-0 mt-0.5" />
+                  <p dangerouslySetInnerHTML={{ __html: socialProof.replace(/\*\*(.*?)\*\*/g, '<strong class="font-extrabold">$1</strong>') }} />
+                </div>
+              )}
             </div>
-            <span className={`lb-pill ${matchPill} ml-auto self-start`}>{matchLevel}</span>
           </div>
 
           {/* Duyurular */}

@@ -32,6 +32,7 @@ export interface Opportunity {
   organization?: string;
   company: string;
   category: OpportunityCategory;
+  opportunityType?: 'Internship' | 'Scholarship' | 'Job' | 'Event' | 'Hackathon' | 'Competition' | 'Training' | 'Conference' | 'Volunteer' | 'Research';
   source: string;
   deadline: string; // YYYY-MM-DD
   isOnline: boolean;
@@ -53,6 +54,7 @@ export interface Opportunity {
   difficulty: 'Kolay' | 'Orta' | 'Zor';
   careerImpact: number; // 1 to 10 scale
   aiBrief: string; // Auto-extracted AI summary/bullet points
+  status?: 'active' | 'expired' | 'pending';
 }
 
 export interface ApplicationTracking {

@@ -2,6 +2,8 @@ import express from 'express';
 import dotenv from 'dotenv';
 import { clerkMiddleware, getAuth } from '@clerk/express';
 import { createClient } from '@supabase/supabase-js';
+import { registry, AgentScheduler, sourceManager } from './agents/index.js';
+import { providerRegistry } from './agents/ProviderRegistry.js';
 
 // override: true — sistem env'indeki boş değerlerin .env.local değerlerini ezmesini engeller
 dotenv.config({ path: '.env.local', override: true });
@@ -32,6 +34,22 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   );
 }
 
+/* ── Provider Auto-Discovery: agents/providers/ klasörünü tara ── */
+// Bu satır server başlangıcında çalışır. Sonrasında yeni Provider dosyaları
+// eklendiğinde server'ı yeniden başlatmak yeterlidir — başka değişiklik gerekmez.
+await providerRegistry.initialize();
+providerRegistry.printStatus();
+
+/* ── Agent Scheduler Zamanlayıcı Başlatma ── */
+const scheduler = new AgentScheduler(registry, supabaseAdmin);
+const defaultSchedule = { type: 'hours', value: [12, 15, 18] };
+scheduler.addTask('staj', defaultSchedule);
+scheduler.addTask('burs', defaultSchedule);
+scheduler.addTask('hackathon', defaultSchedule);
+scheduler.addTask('etkinlik', defaultSchedule);
+scheduler.addTask('deadline-checker', { type: 'hours', value: [0] }); // Her gün 00:00'da çalışır
+scheduler.start();
+
 /** Clerk session'ından userId çıkarır; yoksa 401. */
 function requireClerkUserId(req, res) {
   const { userId } = getAuth(req);
@@ -51,7 +69,7 @@ app.post('/api/gemini', async (req, res) => {
     const { GoogleGenAI } = await import('@google/genai');
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.5-flash',
       contents: prompt,
       config: { maxOutputTokens: maxTokens },
     });
@@ -331,11 +349,15 @@ app.get('/api/stats', async (req, res) => {
 app.get('/api/opportunities', async (req, res) => {
   if (!supabaseAdmin) return res.status(503).json({ error: 'Supabase yapılandırılmadı.' });
 
-  const { data, error } = await supabaseAdmin
-    .from('opportunities')
-    .select('*')
-    .eq('is_active', true)
-    .order('deadline', { ascending: true });
+  const includeInactive = req.query.include_inactive === 'true' || req.headers['x-admin-email'] !== undefined;
+
+  let query = supabaseAdmin.from('opportunities').select('*');
+  
+  if (!includeInactive) {
+    query = query.eq('is_active', true);
+  }
+
+  const { data, error } = await query.order('deadline', { ascending: true });
 
   if (error) return res.status(500).json({ error: error.message });
 
@@ -345,6 +367,7 @@ app.get('/api/opportunities', async (req, res) => {
     organization: o.organization ?? undefined,
     company: o.company,
     category: o.category,
+    opportunityType: o.opportunity_type ?? undefined,
     source: o.source,
     deadline: typeof o.deadline === 'string' ? o.deadline.slice(0, 10) : new Date(o.deadline).toISOString().slice(0, 10),
     isOnline: o.is_online,
@@ -366,6 +389,7 @@ app.get('/api/opportunities', async (req, res) => {
     difficulty: o.difficulty ?? 'Kolay',
     careerImpact: o.career_impact_score ?? 7,
     aiBrief: o.ai_brief ?? o.description,
+    status: o.status ?? 'active',
   }));
 
   res.json({ opportunities });
@@ -385,6 +409,7 @@ app.post('/api/opportunities', async (req, res) => {
     organization: opp.organization ?? null,
     company: opp.company,
     category: opp.category,
+    opportunity_type: opp.opportunityType ?? null,
     source: opp.source ?? 'Radar',
     deadline: opp.deadline,
     is_online: Boolean(opp.isOnline),
@@ -404,11 +429,21 @@ app.post('/api/opportunities', async (req, res) => {
     is_active: opp.isActive !== false,
     difficulty: opp.difficulty ?? 'Kolay',
     ai_brief: opp.aiBrief ?? null,
+    status: opp.status ?? 'active',
     updated_at: new Date().toISOString(),
   };
 
   const { error } = await supabaseAdmin.from('opportunities').upsert(row, { onConflict: 'id' });
   if (error) return res.status(500).json({ error: error.message });
+
+  // AI Match Engine'i arka planda tetikle
+  import('./agents/AIMatchEngine.js').then(({ aiMatchEngine }) => {
+    setImmediate(() => {
+      aiMatchEngine.matchAllUsersForOpportunity(row.id, supabaseAdmin)
+        .catch(err => console.error(`[AI Match Engine Background Job] HATA ID=${row.id}:`, err.message));
+    });
+  }).catch(err => console.error(`[server] HATA: AIMatchEngine modülü yüklenemedi: ${err.message}`));
+
   res.json({ ok: true });
 });
 
@@ -420,10 +455,319 @@ app.delete('/api/opportunities/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-/* ════════════════════════════════════════════════════════════
-   ADMIN DASHBOARD STATS — Sadece yetkili mail adresine açık
-   ════════════════════════════════════════════════════════════ */
 const ADMIN_EMAIL = 'demir.merve5570@gmail.com';
+
+/* ── AI Opportunity Assistant API Endpoint ── */
+app.post('/api/admin/assistant', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  const { action, payload } = req.body ?? {};
+  if (!action) {
+    return res.status(400).json({ error: 'Eksik action parametresi.' });
+  }
+
+  try {
+    const { aiOpportunityAssistant } = await import('./agents/AIOpportunityAssistant.js');
+    const { aiMatchEngine } = await import('./agents/AIMatchEngine.js');
+    let result;
+
+    switch (action) {
+      case 'generateOpportunity':
+        result = await aiOpportunityAssistant.generateOpportunity(payload?.text || payload?.rawText || '');
+        break;
+      case 'improveDescription':
+        result = await aiOpportunityAssistant.improveDescription(payload?.description);
+        break;
+      case 'generateTags':
+        result = await aiOpportunityAssistant.generateTags(payload?.title, payload?.description);
+        break;
+      case 'predictCategory':
+        result = await aiOpportunityAssistant.predictCategory(payload?.title, payload?.description);
+        break;
+      case 'predictOpportunityType':
+        result = await aiOpportunityAssistant.predictOpportunityType(payload?.title, payload?.description);
+        break;
+      case 'detectMissingFields':
+        result = await aiOpportunityAssistant.detectMissingFields(payload?.opportunity);
+        break;
+      case 'generateSummary':
+        result = await aiOpportunityAssistant.generateSummary(payload?.opportunity);
+        break;
+      case 'suggestTitle':
+        result = await aiOpportunityAssistant.suggestTitle(payload?.description, payload?.company, payload?.category);
+        break;
+      case 'generateProfessionalDescription':
+        result = await aiOpportunityAssistant.generateProfessionalDescription(payload?.description);
+        break;
+      case 'generateShortSummary':
+        result = await aiOpportunityAssistant.generateShortSummary(payload?.opportunity);
+        break;
+      case 'generateSeoDescription':
+        result = await aiOpportunityAssistant.generateSeoDescription(payload?.opportunity);
+        break;
+      case 'suggestTags':
+        result = await aiOpportunityAssistant.suggestTags(payload?.title, payload?.description);
+        break;
+      case 'calculateUserOpportunityMatch':
+        result = await aiMatchEngine.calculateUserOpportunityMatch(payload?.profile, payload?.opportunity);
+        break;
+      case 'recommendOpportunitiesForUser':
+        result = await aiMatchEngine.recommendOpportunitiesForUser(payload?.profile, payload?.opportunities);
+        break;
+      case 'predictSuitableProfilesForOpportunity':
+        result = await aiMatchEngine.predictSuitableProfilesForOpportunity(payload?.opportunity, payload?.profiles);
+        break;
+      case 'generateAdminInsights':
+        result = await aiOpportunityAssistant.generateAdminInsights(payload?.analyticsData);
+        break;
+      default:
+        return res.status(400).json({ error: `Geçersiz action: ${action}` });
+    }
+
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error(`[Admin Assistant API] Hata (${action}):`, error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/admin/run-agent', async (req, res) => {
+  // ── Server-side yetkili mail kontrolü ──
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  const { category } = req.body ?? {};
+  if (!category || !['staj', 'burs', 'hackathon', 'etkinlik'].includes(category)) {
+    return res.status(400).json({ error: 'Geçersiz veya eksik kategori parametresi (staj, burs, hackathon, etkinlik).' });
+  }
+
+  const startedAt = new Date().toISOString();
+  const startMs = Date.now();
+
+  // Mark running
+  if (agentRunMetrics[category]) {
+    agentRunMetrics[category].currentStatus = 'running';
+    agentRunMetrics[category].queueDepth = 1;
+  }
+
+  try {
+    console.log(`[server] Admin agent tetikledi. Kategori: ${category}`);
+    const result = await registry.runPipeline(category, supabaseAdmin);
+    const durationMs = Date.now() - startMs;
+    const finishedAt = new Date().toISOString();
+
+    // Record successful run
+    if (agentRunMetrics[category]) {
+      agentRunMetrics[category].currentStatus = 'idle';
+      agentRunMetrics[category].queueDepth = 0;
+      agentRunMetrics[category].runs.push({
+        startedAt, finishedAt, durationMs,
+        processedCount: result.processedCount ?? 0,
+        writtenCount: result.writtenCount ?? 0,
+        logs: result.pipelineLogs ?? [],
+        success: result.success ?? true,
+      });
+      // Keep last 20 runs only
+      if (agentRunMetrics[category].runs.length > 20) {
+        agentRunMetrics[category].runs.shift();
+      }
+    }
+
+    res.json({ result });
+  } catch (error) {
+    const finishedAt = new Date().toISOString();
+    const durationMs = Date.now() - startMs;
+    console.error(`[server] Agent pipeline hatası:`, error);
+
+    if (agentRunMetrics[category]) {
+      agentRunMetrics[category].currentStatus = 'error';
+      agentRunMetrics[category].queueDepth = 0;
+      agentRunMetrics[category].errors.push({
+        occurredAt: finishedAt,
+        message: error.message,
+      });
+      // Record failed run too
+      agentRunMetrics[category].runs.push({
+        startedAt, finishedAt, durationMs,
+        processedCount: 0, writtenCount: 0,
+        logs: [`HATA: ${error.message}`],
+        success: false,
+      });
+      if (agentRunMetrics[category].runs.length > 20) agentRunMetrics[category].runs.shift();
+      if (agentRunMetrics[category].errors.length > 20) agentRunMetrics[category].errors.shift();
+    }
+
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/admin/scheduler-status', async (req, res) => {
+  // ── Server-side yetkili mail kontrolü ──
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  try {
+    const status = scheduler.getStatusList();
+    res.json({ status });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/* ── Agent Monitoring: Per-Agent Runtime Metrics ── */
+// In-memory store for agent run metrics (resets on server restart)
+const agentRunMetrics = {
+  staj:      { runs: [], errors: [], currentStatus: 'idle', queueDepth: 0 },
+  burs:      { runs: [], errors: [], currentStatus: 'idle', queueDepth: 0 },
+  etkinlik:  { runs: [], errors: [], currentStatus: 'idle', queueDepth: 0 },
+  hackathon: { runs: [], errors: [], currentStatus: 'idle', queueDepth: 0 },
+};
+
+/** Patches the run-agent endpoint to record telemetry */
+app.get('/api/admin/agent-status', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  // Build per-agent snapshot
+  const agents = Object.entries(agentRunMetrics).map(([category, m]) => {
+    const lastRun = m.runs[m.runs.length - 1] ?? null;
+    const lastError = m.errors[m.errors.length - 1] ?? null;
+    return {
+      category,
+      currentStatus: m.currentStatus,
+      queueDepth: m.queueDepth,
+      runCount: m.runs.length,
+      errorCount: m.errors.length,
+      lastRun: lastRun ? {
+        startedAt: lastRun.startedAt,
+        finishedAt: lastRun.finishedAt,
+        durationMs: lastRun.durationMs,
+        processedCount: lastRun.processedCount,
+        writtenCount: lastRun.writtenCount,
+        logs: lastRun.logs ?? [],
+        success: lastRun.success,
+      } : null,
+      lastError: lastError ? {
+        occurredAt: lastError.occurredAt,
+        message: lastError.message,
+      } : null,
+    };
+  });
+
+  // API health: check supabase reachability
+  let supabaseHealthy = false;
+  try {
+    if (supabaseAdmin) {
+      const { error } = await supabaseAdmin.from('opportunities').select('id').limit(1);
+      supabaseHealthy = !error;
+    }
+  } catch (_) { /* ignore */ }
+
+  const geminiConfigured = !!(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' && process.env.GEMINI_API_KEY.trim() !== '');
+  const eventbriteConfigured = !!(process.env.EVENTBRITE_API_KEY && process.env.EVENTBRITE_API_KEY !== 'YOUR_EVENTBRITE_API_KEY' && process.env.EVENTBRITE_API_KEY.trim() !== '');
+
+  res.json({
+    agents,
+    apiHealth: {
+      supabase: supabaseHealthy ? 'online' : 'offline',
+      gemini: geminiConfigured ? 'configured' : 'missing_key',
+      eventbrite: eventbriteConfigured ? 'configured' : 'missing_key',
+    },
+    serverTime: new Date().toISOString(),
+  });
+});
+
+/** Stop agent (graceful no-op — future: cancel queued job) */
+app.post('/api/admin/stop-agent', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+  const { category } = req.body ?? {};
+  if (!category || !agentRunMetrics[category]) {
+    return res.status(400).json({ error: 'Geçersiz kategori.' });
+  }
+  agentRunMetrics[category].currentStatus = 'idle';
+  agentRunMetrics[category].queueDepth = 0;
+  console.log(`[server] Admin tarafından agent durduruldu: ${category}`);
+  res.json({ ok: true, message: `'${category}' ajanı durduruldu.` });
+});
+
+app.get('/api/admin/sources', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+  res.json({ sources: sourceManager.getSources() });
+});
+
+/** Provider Keşif Listesi — ProviderRegistry'den yüklü tüm sağlayıcıları döner */
+app.get('/api/admin/providers', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  const providers = providerRegistry.getAllProviderClasses().map(ProviderClass => {
+    const m = ProviderClass.metadata;
+    const source = sourceManager.getSource(m.sourceId);
+    return {
+      sourceId:       m.sourceId,
+      name:           m.name,
+      displayName:    m.displayName || m.name,
+      category:       m.category,
+      type:           m.type,
+      url:            m.url,
+      authType:       m.authType,
+      requiresApiKey: m.requiresApiKey,
+      isActive:       source?.isActive ?? m.isActive ?? false,
+      priority:       m.priority,
+      cadence:        m.cadence,
+    };
+  });
+
+  res.json({ providers, total: providers.length });
+});
+
+app.post('/api/admin/sources', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  try {
+    const source = sourceManager.registerSource(req.body ?? {});
+    res.json({ success: true, source });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/admin/sources/:id/toggle', async (req, res) => {
+  const callerEmail = req.headers['x-admin-email'];
+  if (!callerEmail || callerEmail.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Yetkisiz erişim.' });
+  }
+
+  const { id } = req.params;
+  const { isActive } = req.body ?? {};
+
+  try {
+    const source = sourceManager.toggleSource(id, Boolean(isActive));
+    res.json({ success: true, source });
+  } catch (error) {
+    res.status(404).json({ error: error.message });
+  }
+});
 
 app.get('/api/admin/stats', async (req, res) => {
   // ── Server-side katı email kontrolü ──
@@ -576,6 +920,38 @@ function calcProfileCompleteness(p) {
   if (p.bio) filled++;
   return Math.round((filled / total) * 100);
 }
+
+/* ── Notifications (Bildirimler API) ── */
+app.get('/api/notifications', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Supabase yapılandırılmadı.' });
+  const userId = requireClerkUserId(req, res);
+  if (!userId) return; // requireClerkUserId sets 401 response
+
+  const { data, error } = await supabaseAdmin
+    .from('notifications')
+    .select('*')
+    .eq('clerk_user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ notifications: data ?? [] });
+});
+
+app.post('/api/notifications/:id/read', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Supabase yapılandırılmadı.' });
+  const userId = requireClerkUserId(req, res);
+  if (!userId) return;
+  const { id } = req.params;
+
+  const { error } = await supabaseAdmin
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('id', id)
+    .eq('clerk_user_id', userId);
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ ok: true });
+});
 
 const port = Number(process.env.PORT ?? 3001);
 

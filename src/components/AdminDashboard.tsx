@@ -46,8 +46,11 @@ import {
   Radar,
   ArrowUpRight,
   CheckCircle,
-  AlertTriangle
+  AlertTriangle,
+  FileText,
+  Tag
 } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import { useAuth } from '../lib/auth';
 import { fetchAdminStats, type AdminDashboardDto } from '../lib/serverApi';
 import type { Opportunity, OpportunityCategory } from '../types';
@@ -134,6 +137,16 @@ export default function AdminDashboard({
   const [careerImpact, setCareerImpact] = useState(8);
   const [addSuccessMessage, setAddSuccessMessage] = useState<string | null>(null);
 
+  // New States for AI Opportunity Assistant & Real-time validation
+  const [originalUrl, setOriginalUrl] = useState('');
+  const [organization, setOrganization] = useState('');
+  const [summary, setSummary] = useState('');
+  const [isOnline, setIsOnline] = useState(true);
+  const [opportunityType, setOpportunityType] = useState<string>('Internship');
+  const [requiredDepartments, setRequiredDepartments] = useState<string[]>(['Yönetim Bilişim Sistemleri', 'Bilgisayar Mühendisliği']);
+  const [aiAnalysisResult, setAiAnalysisResult] = useState<{ missingFields: string[]; explanation: string } | null>(null);
+  const [customTagInput, setCustomTagInput] = useState('');
+
   // AI Parser States
   const [rawText, setRawText] = useState(
     'AKBANK GENÇLİK AKADEMİSİ veri analizi staj programı. Adaylarda asgari 2.50 GNO, Excel, Power BI ve SQL aranır. Güncel CV ve öğrenci transkripti istenir. Son başvuru tarihi 2026-08-15.'
@@ -146,6 +159,104 @@ export default function AdminDashboard({
 
   const skillPool = useMemo(() => SKILL_CATEGORIES.flatMap((group) => group.skills).slice(0, 16), []);
 
+  // Real-time Confidence Score and Missing Fields Calculation
+  const realTimeAnalysis = useMemo(() => {
+    const missing: string[] = [];
+    let score = 100;
+
+    if (!title.trim()) {
+      missing.push('İlan Başlığı');
+      score -= 25;
+    }
+    if (!company.trim()) {
+      missing.push('Şirket / Kurum');
+      score -= 25;
+    }
+    if (!deadline.trim()) {
+      missing.push('Son Başvuru Tarihi');
+      score -= 15;
+    }
+    if (!description.trim()) {
+      missing.push('Açıklama');
+      score -= 15;
+    } else if (description.trim().length < 30) {
+      missing.push('Açıklama (Çok kısa)');
+      score -= 5;
+    }
+    if (!originalUrl.trim()) {
+      missing.push('Başvuru Linki');
+      score -= 10;
+    }
+    if (!summary.trim()) {
+      missing.push('Fırsat Özeti (Summary)');
+      score -= 10;
+    }
+
+    return {
+      missingFields: missing,
+      confidenceScore: Math.max(0, score)
+    };
+  }, [title, company, deadline, description, originalUrl, summary]);
+
+  // Real-time Duplicate Risk Calculation
+  const duplicateRisk = useMemo(() => {
+    if (!title.trim() || !company.trim()) return { level: 'Düşük (%0)', score: 0 };
+
+    const clean = (str: string) => str.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+    const cTitle = clean(title);
+    const cCompany = clean(company);
+
+    let maxSim = 0;
+    let matchedOppTitle = '';
+
+    opportunities.forEach(opp => {
+      const oTitle = clean(opp.title);
+      const oCompany = clean(opp.company || opp.organization || '');
+
+      if (cCompany === oCompany || oCompany.includes(cCompany) || cCompany.includes(oCompany)) {
+        let sim = 0;
+        if (cTitle === oTitle) {
+          sim = 1.0;
+        } else {
+          const t1 = new Set(cTitle.split(' '));
+          const t2 = new Set(oTitle.split(' '));
+          const intersection = new Set([...t1].filter(x => t2.has(x)));
+          sim = intersection.size / Math.max(t1.size, t2.size);
+        }
+        if (sim > maxSim) {
+          maxSim = sim;
+          matchedOppTitle = opp.title;
+        }
+      }
+    });
+
+    if (maxSim >= 0.85) {
+      return { level: `Yüksek (%${Math.round(maxSim * 100)}) — "${matchedOppTitle}" ile çakışıyor!`, score: maxSim };
+    } else if (maxSim >= 0.4) {
+      return { level: `Orta (%${Math.round(maxSim * 100)}) — "${matchedOppTitle}" ile benzer.`, score: maxSim };
+    }
+    return { level: 'Düşük (%0)', score: 0 };
+  }, [title, company, opportunities]);
+
+  // Real-time AI Match Readiness Calculation
+  const aiMatchReadiness = useMemo(() => {
+    const checks = {
+      skills: requiredSkills.length > 0,
+      gpa: Number(minGPA) > 0,
+      departments: requiredDepartments.length > 0 && requiredDepartments[0] !== '',
+      description: description.trim().length > 50
+    };
+
+    const readyCount = Object.values(checks).filter(Boolean).length;
+    const pct = Math.round((readyCount / 4) * 100);
+
+    return {
+      checks,
+      pct,
+      status: pct === 100 ? 'Hazır (Mükemmel Eşleşme)' : 'Kısmi Hazır (Düşük Doğruluk)'
+    };
+  }, [requiredSkills, minGPA, requiredDepartments, description]);
+
   const handleSkillToggle = (skillId: string) => {
     setRequiredSkills((skills) => (skills.includes(skillId) ? skills.filter((skill) => skill !== skillId) : [...skills, skillId]));
   };
@@ -156,6 +267,159 @@ export default function AdminDashboard({
     );
   };
 
+  // Call backend assistant API
+  const callAssistantApi = async (action: string, payload: any) => {
+    try {
+      const response = await fetch('/api/admin/assistant', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-email': userEmail,
+        },
+        body: JSON.stringify({ action, payload }),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(errorText || `API error: ${response.status}`);
+      }
+      const data = await response.json();
+      if (!data.success) {
+        throw new Error(data.message || 'API responded with success: false');
+      }
+      return data.result;
+    } catch (err: any) {
+      console.error('callAssistantApi error:', err);
+      throw err;
+    }
+  };
+
+  const handleAiFill = async () => {
+    setIsParsing(true);
+    setAiMessage('Yapay zeka ilan verilerini analiz edip çıkarıyor...');
+    try {
+      const result = await callAssistantApi('generateOpportunity', {
+        url: originalUrl,
+        title,
+        text: rawText,
+      });
+
+      if (result) {
+        if (result.title) setTitle(result.title);
+        if (result.company) setCompany(result.company);
+        if (result.organization) setOrganization(result.organization);
+        if (result.category) setCategory(result.category as any);
+        if (result.opportunityType) setOpportunityType(result.opportunityType);
+        if (result.isOnline !== undefined) setIsOnline(result.isOnline);
+        if (result.location) setLocation(result.location);
+        if (result.deadline) setDeadline(result.deadline);
+        if (result.minGPA !== undefined) setMinGPA(String(result.minGPA));
+        if (result.description) setDescription(result.description);
+        if (result.summary) setSummary(result.summary);
+        if (Array.isArray(result.requiredSkills) && result.requiredSkills.length > 0) {
+          setRequiredSkills(result.requiredSkills);
+        }
+        if (Array.isArray(result.requiredDepartments) && result.requiredDepartments.length > 0) {
+          setRequiredDepartments(result.requiredDepartments);
+        }
+        setAiMessage('Form alanları başarıyla dolduruldu! Lütfen kontrol edin.');
+      } else {
+        setAiMessage('Analiz sonucunda geçerli veri üretilemedi.');
+      }
+    } catch (err: any) {
+      setAiMessage(`Hata oluştu: ${err.message}`);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  const handleAiImprove = async () => {
+    if (!description.trim()) {
+      setAiMessage('Açıklama alanı boş olduğu için iyileştirme yapılamaz.');
+      return;
+    }
+    setIsParsing(true);
+    setAiMessage('Açıklama metni yapay zeka ile iyileştiriliyor...');
+    try {
+      const result = await callAssistantApi('improveDescription', { description });
+      if (result) {
+        setDescription(result);
+        setAiMessage('Açıklama başarıyla iyileştirildi!');
+      }
+    } catch (err: any) {
+      setAiMessage(`İyileştirme hatası: ${err.message}`);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  const handleAiTags = async () => {
+    if (!title?.trim() && !description?.trim()) {
+      setAiMessage('Etiket üretilebilmesi için Başlık veya Açıklama girilmelidir.');
+      return;
+    }
+    setIsParsing(true);
+    setAiMessage('Yapay zeka etiketleri/becerileri analiz ediyor...');
+    try {
+      const result = await callAssistantApi('generateTags', { title, description });
+      if (Array.isArray(result) && result.length > 0) {
+        setRequiredSkills(prev => Array.from(new Set([...prev, ...result])));
+        setAiMessage(`Etiketler başarıyla oluşturuldu ve eklendi: ${result.join(', ')}`);
+      } else {
+        setAiMessage('Yeni bir etiket üretilemedi.');
+      }
+    } catch (err: any) {
+      setAiMessage(`Etiket oluşturma hatası: ${err.message}`);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  const handleAddCustomTag = (tag: string) => {
+    const val = tag.trim().toLowerCase();
+    if (val && !requiredSkills.includes(val)) {
+      setRequiredSkills(prev => [...prev, val]);
+    }
+  };
+
+  const handleRemoveSkill = (skill: string) => {
+    setRequiredSkills(prev => prev.filter(s => s !== skill));
+  };
+
+  const handleAiAnalyze = async () => {
+    setIsParsing(true);
+    setAiMessage('Fırsat ilanı kalitesi denetleniyor...');
+    try {
+      const currentOpp = {
+        title,
+        company,
+        category,
+        source,
+        deadline,
+        location,
+        minGPA: Number(minGPA) || 0,
+        description,
+        requiredSkills,
+        requiredDocuments,
+        originalUrl,
+        organization,
+        summary,
+        isOnline,
+        requiredDepartments,
+      };
+      const result = await callAssistantApi('detectMissingFields', { opportunity: currentOpp });
+      if (result) {
+        setAiAnalysisResult(result);
+        setAiMessage('Kalite analizi tamamlandı! Eksiklikler aşağıda listelendi.');
+      } else {
+        setAiMessage('Kalite analizi başarısız oldu.');
+      }
+    } catch (err: any) {
+      setAiMessage(`Analiz hatası: ${err.message}`);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
   const handleSubmitAdd = (event: FormEvent) => {
     event.preventDefault();
     if (!title || !company) return;
@@ -164,14 +428,17 @@ export default function AdminDashboard({
       id: `opp-${Date.now()}`,
       title,
       company,
+      organization: organization || company,
       category,
+      opportunityType: opportunityType as any,
       source,
       deadline,
-      isOnline: true,
+      isOnline,
       location,
       description,
-      originalUrl: 'https://example.com/apply',
-      requiredDepartments: ['Yönetim Bilişim Sistemleri', 'Bilgisayar Mühendisliği', 'Yazılım Mühendisliği'],
+      summary: summary || description.slice(0, 120),
+      originalUrl: originalUrl || 'https://example.com/apply',
+      requiredDepartments: requiredDepartments.length > 0 ? requiredDepartments : ['Yönetim Bilişim Sistemleri', 'Bilgisayar Mühendisliği'],
       requiredYears: [2, 3, 4],
       minGPA: Number(minGPA) || 0,
       requiredSkills,
@@ -184,33 +451,17 @@ export default function AdminDashboard({
 
     setTitle('');
     setCompany('');
+    setOrganization('');
+    setOriginalUrl('');
+    setSummary('');
+    setOpportunityType('Internship');
     setDescription('');
+    setDeadline('2026-08-30');
+    setAiAnalysisResult(null);
     setAddSuccessMessage('Fırsat başarıyla havuza eklenmiştir!');
     setTimeout(() => setAddSuccessMessage(null), 4000);
     setActiveTab('opportunities');
     void loadStats();
-  };
-
-  const handleSimulateParse = () => {
-    if (!rawText.trim()) return;
-    setIsParsing(true);
-    setAiMessage('Metin taranıyor... NLP motoru ile GNO, aranan beceriler ve belgeler ayıklanıyor.');
-
-    window.setTimeout(() => {
-      setTitle('Akbank Veri Analisti Staj Programı');
-      setCompany('Akbank');
-      setCategory('staj');
-      setSource('Akbank Kariyer');
-      setDeadline('2026-08-15');
-      setMinGPA('2.50');
-      setRequiredSkills(['sql', 'excel', 'power_bi']);
-      setRequiredDocuments(['cv', 'transcript']);
-      setDifficulty('Orta');
-      setCareerImpact(8);
-      setDescription('Parser, ilan metninden GNO (2.50), beceri (SQL, Excel, Power BI) ve belgeleri (CV, Transkript) otomatik olarak çıkarıp bu taslağı doldurdu.');
-      setAiMessage('Parse işlemi tamamlandı! Alanlar taslak forma aktarıldı. Kontrol edip havuza kaydedebilirsiniz.');
-      setIsParsing(false);
-    }, 1200);
   };
 
   /* ── Guard: auth yüklenince kontrol ── */
@@ -333,10 +584,9 @@ export default function AdminDashboard({
       {/* ── Üst Header (SaaS Stilinde Kompakt & GoingT surface) ── */}
       <header className="sticky top-0 z-40 border-b border-[var(--lb-stroke)] bg-[var(--lb-surface)]/95 backdrop-blur-xl">
         <div className="px-6 flex min-h-[58px] items-center justify-between gap-4 py-2.5 max-w-[1600px] mx-auto w-full">
-          <a href="#" className="flex items-center gap-3">
-            <div className="relative flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
-              <Radar className="h-4.5 w-4.5 animate-spin-slow" />
-              <span className="lb-dot absolute -right-0.5 -top-0.5" style={{ background: 'var(--lb-emerald)' }} />
+          <a href="#" className="flex items-center gap-2.5">
+            <div className="relative flex items-center">
+              <RadarBrandIcon className="h-10 w-10" />
             </div>
             <div className="leading-tight">
               <span className="inline-flex items-center gap-1.5 display-font text-[0.88rem] font-bold tracking-tight text-[var(--lb-ink)]">
@@ -918,39 +1168,258 @@ export default function AdminDashboard({
 
                 <div className="grid gap-6 xl:grid-cols-2">
                   
-                  {/* AI PARSER */}
-                  <section className="lb-card p-5 shadow-sm bg-[var(--lb-surface)] flex flex-col gap-4">
-                    <div className="flex items-center gap-2 border-b border-[var(--lb-stroke)] pb-3">
-                      <BrainCircuit className="h-4.5 w-4.5 text-[var(--lb-emerald)]" />
-                      <h3 className="display-font text-sm font-extrabold text-[var(--lb-ink)]">NLP Ayıklama Ajanı</h3>
-                    </div>
-                    
-                    <p className="text-xs leading-relaxed text-[var(--lb-muted)] font-semibold">
-                      İlan duyurusunu buraya yapıştırın. Gemini motoru başvuru kriterlerini, becerileri ve belgeleri ayıklayacaktır.
-                    </p>
+                  <div className="flex flex-col gap-6">
+                    {/* AI OPPORTUNITY ASSISTANT */}
+                    <section className="lb-card p-5 shadow-sm bg-[var(--lb-surface)] flex flex-col gap-4">
+                      <div className="flex items-center gap-2 border-b border-[var(--lb-stroke)] pb-3">
+                        <BrainCircuit className="h-4.5 w-4.5 text-[var(--lb-emerald)]" />
+                        <h3 className="display-font text-sm font-extrabold text-[var(--lb-ink)]">AI Fırsat Asistanı</h3>
+                      </div>
+                      
+                      <p className="text-[11px] leading-relaxed text-[var(--lb-muted)] font-semibold">
+                        Asistanın ilanı analiz edip otomatik doldurması için Link (Orijinal URL), Başlık veya Açıklama metni girin.
+                      </p>
 
-                    <textarea
-                      rows={6}
-                      value={rawText}
-                      onChange={(e) => setRawText(e.target.value)}
-                      className="w-full p-3.5 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface-tint)]/40 rounded-[12px] text-xs text-[var(--lb-ink)] focus:outline-none focus:border-[var(--lb-emerald)] focus:ring-1 focus:ring-[var(--lb-input-focus-ring)] font-semibold"
-                      placeholder="Duyuru metni..."
-                    />
+                      <div className="space-y-3.5 text-xs font-semibold">
+                        <div>
+                          <label className="block font-extrabold text-[var(--lb-ink)] mb-1">İlan Linki (URL)</label>
+                          <input
+                            type="text"
+                            value={originalUrl}
+                            onChange={(e) => setOriginalUrl(e.target.value)}
+                            className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface-tint)]/20 rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                            placeholder="https://example.com/ilan-detayi"
+                          />
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSimulateParse}
-                      disabled={isParsing || !rawText.trim()}
-                      className="lb-btn lb-btn-primary flex items-center justify-center gap-2 !py-2.5 disabled:opacity-50"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      {isParsing ? 'Veri Ayıklanıyor...' : 'İlandan Taslak Çıkar'}
-                    </button>
+                        <div>
+                          <label className="block font-extrabold text-[var(--lb-ink)] mb-1">İlan Başlığı</label>
+                          <input
+                            type="text"
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                            className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface-tint)]/20 rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                            placeholder="Fırsat başlığı..."
+                          />
+                        </div>
 
-                    <div className="p-3.5 bg-[var(--lb-surface-tint)] border border-[var(--lb-stroke)] rounded-[12px] text-[11px] text-[var(--lb-ink-soft)] font-mono leading-relaxed font-semibold">
-                      {aiMessage}
-                    </div>
-                  </section>
+                        <div>
+                          <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Duyuru / Ham Metin / Açıklama</label>
+                          <textarea
+                            rows={4}
+                            value={rawText}
+                            onChange={(e) => setRawText(e.target.value)}
+                            className="w-full p-3 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface-tint)]/20 rounded-[12px] text-xs text-[var(--lb-ink)] focus:outline-none focus:border-[var(--lb-emerald)] focus:ring-1 focus:ring-[var(--lb-input-focus-ring)] font-semibold"
+                            placeholder="İlan hakkında ham açıklama metni veya duyuru..."
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <button
+                          type="button"
+                          onClick={handleAiFill}
+                          disabled={isParsing}
+                          className="lb-btn lb-btn-primary flex items-center justify-center gap-2 !py-2.5 disabled:opacity-50 font-bold"
+                        >
+                          <Sparkles className="h-4 w-4" />
+                          {isParsing ? 'Yapay Zeka Analiz Ediyor...' : 'AI ile Doldur'}
+                        </button>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={handleAiImprove}
+                            disabled={isParsing || !description.trim()}
+                            className="lb-btn lb-btn-outline flex items-center justify-center gap-1.5 !py-2 text-[10px] font-extrabold disabled:opacity-50"
+                            title="Açıklamayı Yapay Zeka ile Akıcı Hale Getir"
+                          >
+                            <FileText className="h-3 w-3" />
+                            AI İyileştir
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleAiTags}
+                            disabled={isParsing || (!title.trim() && !description.trim())}
+                            className="lb-btn lb-btn-outline flex items-center justify-center gap-1.5 !py-2 text-[10px] font-extrabold disabled:opacity-50"
+                            title="Teknolojik Beceri / Etiket Üret"
+                          >
+                            <Tag className="h-3 w-3" />
+                            AI Etiket
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleAiAnalyze}
+                            disabled={isParsing}
+                            className="lb-btn lb-btn-outline flex items-center justify-center gap-1.5 !py-2 text-[10px] font-extrabold disabled:opacity-50"
+                            title="Eksik Alanları ve İlan Kalitesini Denetle"
+                          >
+                            <Search className="h-3 w-3" />
+                            AI Analiz
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="p-3 bg-[var(--lb-surface-tint)] border border-[var(--lb-stroke)] rounded-[12px] text-[11px] text-[var(--lb-ink-soft)] font-semibold leading-relaxed">
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--lb-muted)] block mb-1">Asistan Log / Durum</span>
+                        {aiMessage}
+                      </div>
+
+                      {aiAnalysisResult && (
+                        <div className="p-3 bg-amber-50/50 border border-amber-200 rounded-[12px] text-[11px] text-amber-900 font-semibold leading-relaxed animate-fade-in">
+                          <span className="font-mono text-[9px] uppercase tracking-wider text-amber-700 block mb-1">AI Kalite & Eksik Alan Analizi</span>
+                          <p className="mb-2">{aiAnalysisResult.explanation}</p>
+                          {aiAnalysisResult.missingFields.length > 0 ? (
+                            <div>
+                              <span className="text-[10px] font-extrabold block text-amber-800">Eksik/Geliştirilmesi Gereken Alanlar:</span>
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {aiAnalysisResult.missingFields.map(field => (
+                                  <span key={field} className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-mono font-bold">
+                                    {field}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] font-extrabold text-emerald-700 block">✓ Tebrikler, tüm zorunlu ve tavsiye edilen alanlar eksiksiz dolduruldu.</span>
+                          )}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* AI ANALİZ PANELİ (GERÇEK ZAMANLI) */}
+                    <section className="lb-card p-5 shadow-sm bg-[var(--lb-surface)] flex flex-col gap-4">
+                      <div className="flex items-center gap-2 border-b border-[var(--lb-stroke)] pb-3">
+                        <Activity className="h-4.5 w-4.5 text-[var(--lb-emerald)]" />
+                        <h3 className="display-font text-sm font-extrabold text-[var(--lb-ink)] font-mono uppercase tracking-wider">AI Analiz Paneli</h3>
+                        <span className="ml-auto text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-mono animate-pulse">GERÇEK ZAMANLI</span>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-3 text-xs font-semibold">
+                        
+                        {/* Kategori */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-1">
+                          <span className="text-[10px] text-[var(--lb-muted)] font-bold">Fırsat Kategorisi</span>
+                          <span className="text-sm font-extrabold text-[var(--lb-ink)] uppercase tracking-wide">
+                            {category || 'Seçilmedi'}
+                          </span>
+                        </div>
+
+                        {/* Fırsat Tipi */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-1">
+                          <span className="text-[10px] text-[var(--lb-muted)] font-bold">Fırsat Tipi (Type)</span>
+                          <span className="text-sm font-extrabold text-[var(--lb-ink)] uppercase tracking-wide">
+                            {opportunityType || 'Belirtilmedi'}
+                          </span>
+                        </div>
+
+                        {/* Etiket Sayısı */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-1">
+                          <span className="text-[10px] text-[var(--lb-muted)] font-bold">Toplam Etiket Sayısı</span>
+                          <span className="text-sm font-extrabold text-[var(--lb-ink)] font-mono">
+                            {requiredSkills.length} Adet
+                          </span>
+                        </div>
+
+                        {/* Güven Skoru */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-2 sm:col-span-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-[var(--lb-muted)] font-bold">Tahmini Güven Skoru</span>
+                            <span className={`font-mono font-extrabold text-sm ${
+                              realTimeAnalysis.confidenceScore >= 90 ? 'text-emerald-600' :
+                              realTimeAnalysis.confidenceScore >= 70 ? 'text-amber-600' : 'text-red-500'
+                            }`}>
+                              %{realTimeAnalysis.confidenceScore}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-[var(--lb-stroke-strong)]/30 rounded-full overflow-hidden">
+                            <div 
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                realTimeAnalysis.confidenceScore >= 90 ? 'bg-emerald-500' :
+                                realTimeAnalysis.confidenceScore >= 70 ? 'bg-amber-400' : 'bg-red-400'
+                              }`}
+                              style={{ width: `${realTimeAnalysis.confidenceScore}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Duplicate Riski */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-1 sm:col-span-3">
+                          <span className="text-[10px] text-[var(--lb-muted)] font-bold">Mükerrer İlan (Duplicate) Riski</span>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className={`inline-block h-2 w-2 rounded-full ${
+                              duplicateRisk.score >= 0.85 ? 'bg-red-500 animate-ping' :
+                              duplicateRisk.score >= 0.4 ? 'bg-amber-400' : 'bg-emerald-500'
+                            }`} />
+                            <span className="font-extrabold text-[var(--lb-ink)] text-[11px] leading-relaxed">
+                              {duplicateRisk.level}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* AI Match Hazırlığı */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-2 sm:col-span-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-[var(--lb-muted)] font-bold">AI Match Hazırlığı</span>
+                            <span className="font-mono font-extrabold text-[11px] text-[var(--lb-ink-soft)]">
+                              %{aiMatchReadiness.pct} Hazır
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-extrabold text-[var(--lb-ink)]">
+                            {aiMatchReadiness.status}
+                          </span>
+                          
+                          <div className="grid grid-cols-2 gap-2 mt-1.5 text-[10px] font-bold text-[var(--lb-muted)]">
+                            <div className="flex items-center gap-1.5">
+                              <span className={aiMatchReadiness.checks.skills ? 'text-emerald-600' : 'text-red-400'}>
+                                {aiMatchReadiness.checks.skills ? '✓' : '✗'}
+                              </span>
+                              <span>Beceriler / Etiketler</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={aiMatchReadiness.checks.gpa ? 'text-emerald-600' : 'text-red-400'}>
+                                {aiMatchReadiness.checks.gpa ? '✓' : '✗'}
+                              </span>
+                              <span>GPA Sınırı</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={aiMatchReadiness.checks.departments ? 'text-emerald-600' : 'text-red-400'}>
+                                {aiMatchReadiness.checks.departments ? '✓' : '✗'}
+                              </span>
+                              <span>Bölüm Kriteri</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={aiMatchReadiness.checks.description ? 'text-emerald-600' : 'text-red-400'}>
+                                {aiMatchReadiness.checks.description ? '✓' : '✗'}
+                              </span>
+                              <span>Açıklama Detayı</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Eksik Alanlar */}
+                        <div className="p-3 border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/10 rounded-[12px] flex flex-col gap-1 sm:col-span-3">
+                          <span className="text-[10px] text-[var(--lb-muted)] font-bold">Eksik Kriterler</span>
+                          {realTimeAnalysis.missingFields.length > 0 ? (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {realTimeAnalysis.missingFields.map(field => (
+                                <span key={field} className="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-100 text-[10px] font-bold">
+                                  {field}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] font-extrabold text-emerald-600 mt-1">
+                              ✓ Harika! Hiçbir eksik alan bulunmuyor, ilan yayına hazır.
+                            </span>
+                          )}
+                        </div>
+
+                      </div>
+                    </section>
+                  </div>
 
                   {/* FORM */}
                   <form onSubmit={handleSubmitAdd} className="lb-card p-5 shadow-sm bg-[var(--lb-surface)] flex flex-col gap-4">
@@ -982,6 +1451,16 @@ export default function AdminDashboard({
                         />
                       </div>
                       <div>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Organizasyon / Organizatör</label>
+                        <input
+                          type="text"
+                          value={organization}
+                          onChange={(e) => setOrganization(e.target.value)}
+                          className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                          placeholder="Örn: TÜBİTAK, YGA vb."
+                        />
+                      </div>
+                      <div>
                         <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Kategori</label>
                         <select
                           value={category}
@@ -997,12 +1476,52 @@ export default function AdminDashboard({
                         </select>
                       </div>
                       <div>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Çalışma Modu / Konum Tipi</label>
+                        <select
+                          value={isOnline ? 'online' : 'physical'}
+                          onChange={(e) => setIsOnline(e.target.value === 'online')}
+                          className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-extrabold"
+                        >
+                          <option value="online">Uzaktan (Online)</option>
+                          <option value="physical">Yerinde (Fiziksel)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Fırsat Tipi (Opportunity Type)</label>
+                        <select
+                          value={opportunityType}
+                          onChange={(e) => setOpportunityType(e.target.value)}
+                          className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-extrabold"
+                        >
+                          <option value="Internship">Internship</option>
+                          <option value="Scholarship">Scholarship</option>
+                          <option value="Job">Job</option>
+                          <option value="Event">Event</option>
+                          <option value="Hackathon">Hackathon</option>
+                          <option value="Competition">Competition</option>
+                          <option value="Training">Training</option>
+                          <option value="Conference">Conference</option>
+                          <option value="Volunteer">Volunteer</option>
+                          <option value="Research">Research</option>
+                        </select>
+                      </div>
+                      <div>
                         <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Veri Kaynağı</label>
                         <input
                           type="text"
                           value={source}
                           onChange={(e) => setSource(e.target.value)}
                           className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Orijinal İlan Linki</label>
+                        <input
+                          type="text"
+                          value={originalUrl}
+                          onChange={(e) => setOriginalUrl(e.target.value)}
+                          className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                          placeholder="https://..."
                         />
                       </div>
                       <div>
@@ -1015,7 +1534,7 @@ export default function AdminDashboard({
                         />
                       </div>
                       <div>
-                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Lokasyon</label>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Lokasyon (Konum)</label>
                         <input
                           type="text"
                           value={location}
@@ -1024,7 +1543,7 @@ export default function AdminDashboard({
                         />
                       </div>
                       <div>
-                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Min GNO</label>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Min GNO (Eligibility)</label>
                         <input
                           type="number"
                           step="0.05"
@@ -1033,6 +1552,16 @@ export default function AdminDashboard({
                           value={minGPA}
                           onChange={(e) => setMinGPA(e.target.value)}
                           className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-extrabold text-[var(--lb-ink)] mb-1">Katılım Şartı / Uygun Bölümler</label>
+                        <input
+                          type="text"
+                          value={requiredDepartments.join(', ')}
+                          onChange={(e) => setRequiredDepartments(e.target.value.split(',').map(s => s.trim()))}
+                          className="w-full px-3 py-2 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                          placeholder="Bölümleri virgülle ayırın..."
                         />
                       </div>
                       <div>
@@ -1050,33 +1579,112 @@ export default function AdminDashboard({
                     </div>
 
                     <div>
-                      <label className="block font-extrabold text-[var(--lb-ink)] text-xs mb-1">Kısa Açıklama</label>
+                      <label className="block font-extrabold text-[var(--lb-ink)] text-xs mb-1">Açıklama</label>
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         className="w-full p-3 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
-                        placeholder="Kısa ilan açıklamaları..."
+                        placeholder="İlan açıklamaları..."
                       />
                     </div>
 
-                    <div className="rounded-xl border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)] p-3.5">
-                      <p className="text-[10px] font-extrabold text-[var(--lb-ink)] uppercase tracking-wider mb-2 font-mono">Teknolojik Beceriler</p>
-                      <div className="flex flex-wrap gap-1">
-                        {skillPool.map((skill) => (
+                    <div>
+                      <label className="block font-extrabold text-[var(--lb-ink)] text-xs mb-1">Fırsat Özeti (Summary)</label>
+                      <textarea
+                        rows={2}
+                        value={summary}
+                        onChange={(e) => setSummary(e.target.value)}
+                        className="w-full p-3 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[10px] text-xs text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                        placeholder="Öğrencilere yönelik samimi ve motive edici 2 cümlelik özet..."
+                      />
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--lb-stroke)] bg-[var(--lb-surface-tint)]/45 p-3.5 flex flex-col gap-3">
+                      <div>
+                        <p className="text-[10px] font-extrabold text-[var(--lb-ink)] uppercase tracking-wider mb-2 font-mono">Teknolojik Beceriler / Etiketler</p>
+                        
+                        {/* Seçili Beceriler (Düzenlenebilir) */}
+                        <div className="flex flex-wrap gap-1.5 mb-2.5">
+                          {requiredSkills.length > 0 ? (
+                            requiredSkills.map((skill) => (
+                              <span
+                                key={skill}
+                                className="inline-flex items-center gap-1 rounded-full bg-[var(--lb-emerald)] px-2.5 py-0.5 text-[10px] font-extrabold text-white"
+                              >
+                                {skill}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSkill(skill)}
+                                  className="hover:bg-black/20 rounded-full h-3 w-3 flex items-center justify-center font-bold text-[8px] transition-colors"
+                                  title="Etiketi Kaldır"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[10px] text-[var(--lb-muted)] font-medium italic">Henüz etiket eklenmedi.</span>
+                          )}
+                        </div>
+
+                        {/* Manuel Etiket Ekleme Girdisi */}
+                        <div className="flex gap-1.5 max-w-xs mb-2">
+                          <input
+                            type="text"
+                            value={customTagInput}
+                            onChange={(e) => setCustomTagInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomTag(customTagInput);
+                                setCustomTagInput('');
+                              }
+                            }}
+                            placeholder="Yeni etiket yazın..."
+                            className="flex-1 px-2.5 py-1 border border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] rounded-[8px] text-[10px] text-[var(--lb-ink)] outline-none focus:border-[var(--lb-emerald)] font-semibold"
+                          />
                           <button
-                            key={skill.id}
                             type="button"
-                            onClick={() => handleSkillToggle(skill.id)}
-                            className={`rounded-full px-3 py-1 text-[10px] font-extrabold transition-all border ${
-                              requiredSkills.includes(skill.id)
-                                ? 'bg-[var(--lb-emerald)] text-white border-transparent'
-                                : 'border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] text-[var(--lb-ink-soft)] hover:bg-[var(--lb-stroke)]'
-                            }`}
+                            onClick={() => {
+                              handleAddCustomTag(customTagInput);
+                              setCustomTagInput('');
+                            }}
+                            className="px-3 py-1 bg-[var(--lb-surface)] border border-[var(--lb-stroke-strong)] hover:bg-[var(--lb-stroke)] text-[var(--lb-ink)] font-bold text-[10px] rounded-[8px] transition-all"
                           >
-                            {skill.name}
+                            + Ekle
                           </button>
-                        ))}
+                        </div>
+                      </div>
+
+                      {/* Popüler Öneriler */}
+                      <div className="border-t border-[var(--lb-stroke)] pt-2.5">
+                        <span className="text-[9px] uppercase tracking-wider text-[var(--lb-muted)] font-extrabold font-mono block mb-1.5">Popüler Öneriler</span>
+                        <div className="flex flex-wrap gap-1">
+                          {skillPool.map((skill) => {
+                            const isSelected = requiredSkills.includes(skill.id);
+                            return (
+                              <button
+                                key={skill.id}
+                                type="button"
+                                onClick={() => {
+                                  if (isSelected) {
+                                    handleRemoveSkill(skill.id);
+                                  } else {
+                                    handleAddCustomTag(skill.id);
+                                  }
+                                }}
+                                className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold transition-all border ${
+                                  isSelected
+                                    ? 'bg-[var(--lb-emerald)]/10 text-[var(--lb-emerald)] border-[var(--lb-emerald)]'
+                                    : 'border-[var(--lb-stroke-strong)] bg-[var(--lb-surface)] text-[var(--lb-ink-soft)] hover:bg-[var(--lb-stroke)]'
+                                }`}
+                              >
+                                {isSelected ? `✓ ${skill.name}` : `+ ${skill.name}`}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 

@@ -255,6 +255,79 @@ görsel kart olarak (hackathon/burs/etkinlik) + öne çıkan fırsatlar. Uygulam
 - [x] 10-04: Yönetici paneli renk haritalamaları ve değişken uyumu.
 - [x] 10-05: Genel fırsat etkileşim analitiği (ziyaret ve kayıt izleme).
 
+#### Phase 11: Ölçeklenebilir Backend Agent Mimarisi
+**Goal**: Crawler ve veri işleme adımlarını (AI Validator, Duplicate Checker, Deadline Checker, Database Writer) servis tabanlı, genişletilebilir bir backend ajan mimarisinde birleştir.
+**Requirements**: v5-AGENT-01..04
+**Plans**: 1 plan
+- [x] 11-01: Ölçeklenebilir ajan mimarisi ve tetikleme entegrasyonu.
+
+#### Phase 12: Ajan Otomatik Zamanlama (Scheduler) Sistemi
+**Goal**: Ajanların arka planda otomatik olarak yalnızca belirlenen saatlerde çalışmasını yöneten Scheduler motoru kur.
+**Requirements**: v5-SCHEDULER-01..03
+**Plans**: 1 plan
+- [x] 12-01: Otomatik zamanlama motoru ve dashboard durum izleme widget'ı.
+
+#### Phase 13: Backend Source Manager Sistemi
+**Goal**: Veri entegrasyon kaynaklarının tescil, yetkilendirme ve zamanlama durumlarını govern eden merkezi Source Manager kur.
+**Requirements**: v5-SOURCE-01..04
+**Plans**: 2 plans
+- [x] 13-01: Merkezi veri kaynak yöneticisi.
+- [x] 13-02: Genişletilmiş şema parametreleri (Auth, Timeout, Retries).
+
+#### Phase 14: Backend Eventbrite Provider Entegrasyonu
+**Goal**: Eventbrite API entegrasyonu ile ilk gerçek sağlayıcı entegrasyonunu gerçekleştir.
+**Requirements**: v5-EVENTBRITE-01..03
+**Plans**: 1 plan
+- [x] 14-01: Eventbrite API entegrasyonu ve boru hattı (pipeline) bypass uyarlaması.
+
+#### Phase 15: Sağlayıcı (Provider) Sistemi Entegrasyonu
+**Goal**: Tüm veri kaynaklarının aynı mimari altında çalışmasını sağlayacak ortak BaseProvider yapısı kur ve Eventbrite'ı buraya taşı.
+**Requirements**: v5-PROVIDER-01..03
+**Plans**: 1 plan
+- [x] 15-01: Ortak BaseProvider arayüz sınıfı geliştirilmesi ve Eventbrite entegrasyonu.
+
+#### Phase 16: Fırsat Boru Hattı (Opportunity Pipeline) Entegrasyonu
+**Goal**: Fırsat verilerini işlemek üzere bağımsız ve genişletilebilir bir boru hattı mimarisi (validate, deadline check, database save stages) kur.
+**Requirements**: v5-PIPELINE-01..03
+**Plans**: 1 plan
+- [x] 16-01: Reusable OpportunityPipeline ve Stage sınıflarının geliştirilmesi.
+
+#### Phase 17: Yapay Zeka Doğrulama Aşaması (AI Validator Stage) Entegrasyonu
+**Goal**: Boru hattı içerisine Gemini API tabanlı altı kriterli (gerçek ilan, spam, kategori, tarih, açıklama, link) doğrulama aşaması ekle. Güven skoru %90 altındaki fırsatları admin onayına yönlendir.
+**Requirements**: v5-AIVALIDATOR-01..03
+**Plans**: 1 plan
+- [x] 17-01: AIValidatorStage geliştirilmesi ve OpportunityPipeline'a entegrasyonu.
+
+#### Phase 18: Tekil Kayıt Kontrolü (Duplicate Checker Stage) Entegrasyonu
+**Goal**: Boru hattı içerisine Başlık, Şirket, Link, Tarih ve Kategori alanlarını Levenshtein fuzzy matching ile kontrol eden tekil kayıt aşaması ekle.
+**Requirements**: v5-DUPLICATOR-01..03
+**Plans**: 1 plan
+- [x] 18-01: DuplicateCheckStage geliştirilmesi ve OpportunityPipeline'a entegrasyonu.
+
+#### Phase 19: Tarih Geçerliliği Servisi (Deadline Checker Service) Entegrasyonu
+**Goal**: Son başvuru tarihi geçen kayıtları veritabanında otomatik tespit eden, durumunu 'expired' olarak güncelleyen ve admin panelinde listeleyen bir zamanlanmış servis kur.
+**Requirements**: v5-DEADLINESERVICE-01..03
+**Plans**: 1 plan
+- [x] 19-01: Standalone DeadlineChecker geliştirilmesi ve zamanlayıcıya entegrasyonu.
+
+#### Phase 20: Yapay Zeka Eşleştirme Motoru (AI Match Engine) Entegrasyonu
+**Goal**: Yeni fırsat kaydedildiğinde, öğrenci profilleri (CV, beceriler, bölüm, üniversite, sınıf, ilgi alanları) ile Gemini API veya kural motoru kullanarak arka planda otomatik eşleştirme skoru hesaplayıp match_scores tablosuna yazan servis kur.
+**Requirements**: v5-AIMATCH-01..03
+**Plans**: 1 plan
+- [x] 20-01: AIMatchEngine modülünün kodlanması ve background job hooks entegrasyonu.
+
+#### Phase 21: Bildirim Motoru (Notification Engine) Entegrasyonu
+**Goal**: Eşleşme skoru %80 ve üzeri olan kullanıcılara in-app bildirim gönderen ve veritabanına kaydeden genişletilebilir (Mail, Push destekli) bildirim altyapısı kur.
+**Requirements**: v5-NOTIFICATION-01..03
+**Plans**: 1 plan
+- [x] 21-01: NotificationEngine modülünün kodlanması, AIMatchEngine tetikleyicisi ve server.js endpoint'leri entegrasyonu.
+
+#### Phase 22: Uygunluk Gerekçesi, Sosyal Kanıt ve Profil Sekmesi Sadeleştirme
+**Goal**: Eşleşme skoruna AI gerekçe üretmek, üniversite bazlı sosyal kanıt göstermek, profil sekmesindeki ilgi alanlarını silip JSX hatasını düzeltmek ve istatistikleri profil sekmesine taşımak.
+**Requirements**: v5-JUSTIFICATION-01..04
+**Plans**: 1 plan
+- [x] 22-01: Uygunluk gerekçesi, sosyal kanıt ve profil tabının düzenlenmesi.
+
 
 ## Progress (v5.0)
 
@@ -265,4 +338,16 @@ görsel kart olarak (hackathon/burs/etkinlik) + öne çıkan fırsatlar. Uygulam
 | 3. Dashboard menü + zengin | v5.0 | 0/1 | Not started | - |
 | 4. Landing haber showcase | v5.0 | 0/1 | Not started | - |
 | 10. Yönetici Paneli & Analitik | v5.0 | 5/5 | Completed | 2026-07-18 |
+| 11. Ölçeklenebilir Backend Agent | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 12. Ajan Otomatik Zamanlama (Scheduler) | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 13. Backend Source Manager | v5.0 | 2/2 | Completed | 2026-07-18 |
+| 14. Eventbrite Provider Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 15. Sağlayıcı (Provider) Sistemi Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 16. Fırsat Boru Hattı (Opportunity Pipeline) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 17. Yapay Zeka Doğrulama Aşaması (AI Validator Stage) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 18. Tekil Kayıt Kontrolü (Duplicate Checker Stage) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 19. Tarih Geçerliliği Servisi (Deadline Checker Service) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 20. Yapay Zeka Eşleştirme Motoru (AI Match Engine) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 21. Bildirim Motoru (Notification Engine) Entegrasyonu | v5.0 | 1/1 | Completed | 2026-07-18 |
+| 22. Uygunluk, Sosyal Kanıt ve Profil | v5.0 | 1/1 | Completed | 2026-07-19 |
 

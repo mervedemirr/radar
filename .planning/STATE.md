@@ -5,19 +5,45 @@
 See: .planning/PROJECT.md (updated 2026-07-08)
 
 **Core value:** Öğrencinin anlık durumu, uygunluğu ve acil fırsatları tek bir yerde, net bir fit/risk/öncelik skoru ile sunarak fırsat kaçırılmasını engellemek.
-**Current focus:** v5.0 Phase 10 — Yönetici Paneli & Hackathon Ziyaret Analitiği (Komuta Merkezi)
+**Current focus:** v5.0 Phase 28 — AI Match Prediction, Recommendation & Insight
 
 ## Current Position
 
 Milestone: v5.0 Akış Düzeltmeleri + Bio + Dashboard Zenginleştirme + Landing Haber
-Phase: 10 of 10
-Plan: 5 of 5 in current phase
-Status: Complete (linter + build verification successful)
-Last activity: 2026-07-18 — Yönetici paneli ziyaret ve etkileşim raporu tüm fırsatları kapsayacak şekilde genişletildi: "Hackathon Analitiği" alanı "Ziyaret & Etkileşim" olarak değiştirildi. Arka planda hackathon filtresi kaldırılarak staj, burs, hackathon vb. tüm fırsatların tekil ziyaret, kaydedilme (save) ve başvuru (applied) sayıları dönüşüm oranlarıyla birlikte listelenmeye başlandı. Arayüz tablosuna Kategori sütunu eklendi. tsc ve build testleri başarılı.
-Docs: .planning/milestones/v5.0/phases/10-05-SUMMARY.md
+Phase: 28 of 28
+Plan: 1 of 1 in current phase
+Status: Complete (build + linter successful)
+Last activity: 2026-07-19 — AI Prediction (skorlama, gerekçeler, eksik profiller), AI Recommendation (öğrenciye ilan önerme, ilana öğrenci önerme / ideal profilleri çıkarma) ve AI Insight (trend analizi, popülerlik, sistem geliştirmeleri) özellikleri AIMatchEngine ve AIOpportunityAssistant servislerine eklenerek Express API (/api/admin/assistant) route'unda action'lar olarak maplendi. Lokal doğrulama testleri başarıyla tamamlandı.
+
+Docs: .planning/milestones/v5.0/phases/28-ai-prediction-recommendation-insight/
+
+Last activity (Phase 27): 2026-07-19 — AI Content Generation yetenekleri AI Fırsat Asistanı servisine eklendi. Başlık önerisi (`suggestTitle`), profesyonel açıklama (`generateProfessionalDescription`), 2-3 cümlelik kısa özet (`generateShortSummary`), SEO açıklaması (`generateSeoDescription`) ve etiket önerileri (`suggestTags`) eklenerek API router'da `/api/admin/assistant` action'ları olarak maplendi. Lokal testler `scratch/test-assistant.js` üzerinden başarıyla doğrulandı.
+
+Docs: .planning/milestones/v5.0/phases/27-ai-content-generation/
+
+Last activity (Phase 26): 2026-07-19 — AI Opportunity Type tahmini ve kategorileri (Internship, Scholarship, Job, vb.) AI Fırsat Asistanı servisine eklendi. Supabase veritabanında opportunities tablosuna opportunity_type sütununu eklemek için SQL migrasyonu oluşturuldu, GET ve POST uç noktalarında maplendi. UI tarafında seçilebilir dropdown, real-time analiz kutucuğu eklendi ve backend payload veri parametresi eşleştirildi.
+
+Docs: .planning/milestones/v5.0/phases/26-ai-opportunity-type-prediction/
 
 
+2026-07-19 — Admin "Yeni Fırsat" ekranında gerçek zamanlı güncellenen AI Analiz Paneli entegre edildi. Kategori, Güven Skoru, Eksik Alanlar, Etiket Sayısı, Duplicate Riski ve AI Match Hazırlığı kriterleri listelendi. Formun teknolojik beceri/etiket alanı tamamen düzenlenebilir, manuel etiket eklemeli ve silmeli yapıya geçirildi. "AI ile İyileştir" açıklamayı profesyonelleştirecek ve yazım hatalarını giderecek şekilde güncellendi.
+Docs: .planning/milestones/v5.0/phases/25-admin-ai-analiz-paneli/
 
+
+2026-07-19 — Admin "İlan Oluştur" panelinde AI Fırsat Asistanı UI entegrasyonu tamamlandı. Adminlerin Link, Açıklama ve Başlık girmesini sağlayan arayüz kuruldu. "AI ile Doldur", "AI ile İyileştir", "AI Etiket Oluştur" ve "AI Analiz" butonları eklendi. Taslak formuna Organizasyon, Opportunity Type (isOnline), Link (originalUrl), Eligibility (requiredDepartments) ve Summary alanları eklenerek adminlerin düzenleme yapabilmesi sağlandı.
+Docs: .planning/milestones/v5.0/phases/24-admin-ai-assistant-ui/
+
+
+2026-07-19 — AI Opportunity Assistant servisi (AIOpportunityAssistant.js) ve Express api uç noktası oluşturuldu. 6 temel fonksiyon (generateOpportunity, improveDescription, generateTags, predictCategory, detectMissingFields, generateSummary) mevcut LLM altyapısıyla çalışacak şekilde eklendi ve veritabanı kaydı olmadan test edildi.
+Docs: .planning/milestones/v5.0/phases/23-ai-opportunity-assistant-service/
+
+
+2026-07-19 — Uygunluk gerekçesi (getSuitabilityJustification) ve üniversite sosyal kanıt gösterimi (getUniversitySocialProof) entegre edildi. Profil tabındaki İlgi Alanları kaldırılıp JSX hatası düzeltildi; İstatistikler tabı kaldırılıp kartları profil sayfasına taşındı.
+Docs: .planning/milestones/v5.0/phases/22-suitability-justification-and-social-proof/
+
+
+2026-07-18 — Ajanlar için bağımsız çalışan, zamanlama (Scheduler) motoru geliştirildi: AgentScheduler.js sınıfı, staj, burs, hackathon ve etkinlik ajanlarını otomatik olarak yalnızca 12:00, 15:00 ve 18:00 saatlerinde tetikleyecek şekilde yapılandırıldı. Bu saatler dışında ajanların otomatik çalışması engellendi. Express backend sunucusunda /api/admin/scheduler-status GET ucu oluşturuldu ve bu veriler Yönetici Paneli "Servis & API Bağlantıları" tabına entegre edilerek ajanların son çalışma zamanları ve bir sonraki çalışma tahminleri görselleştirildi. tsc ve build başarılı.
+Docs: .planning/milestones/v5.0/phases/12-agent-scheduler-system/
 
 
 

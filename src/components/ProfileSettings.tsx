@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Check, FileText, Github, GraduationCap, Linkedin, Radar, Save, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, FileText, Github, GraduationCap, Linkedin, Save, Upload, X } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import { useAuth } from '../lib/auth';
 import { emptyProfile, loadProfile, saveProfile, type StudentAppProfile } from '../lib/profileStore';
 
@@ -58,7 +59,7 @@ export default function ProfileSettings({ onBack }: ProfileSettingsProps) {
       <header className="sticky top-0 z-50 border-b border-[var(--lb-stroke)] bg-[rgba(247,250,244,0.82)] backdrop-blur-xl">
         <div className="lb-shell flex min-h-[72px] items-center justify-between gap-4 py-3">
           <button type="button" onClick={onBack} className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]"><Radar className="h-5 w-5" /></div>
+            <RadarBrandIcon className="h-10 w-10 rounded-[12px]" />
             <div className="leading-tight text-left">
               <p className="display-font text-sm font-bold lb-ink">Fırsat Kaçırma Radarı</p>
               <p className="text-xs lb-muted">Profil ayarları</p>

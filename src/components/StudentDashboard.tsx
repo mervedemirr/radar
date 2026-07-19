@@ -36,6 +36,7 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 
 interface StudentDashboardProps {
   student: StudentProfile;
@@ -747,8 +748,8 @@ export default function StudentDashboard({
       <header className="sticky top-0 z-40 border-b border-white/6 bg-[rgba(19,35,34,0.78)] backdrop-blur-xl">
         <div className="section-shell flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
-            <div className="surface-dark flex h-12 w-12 items-center justify-center rounded-2xl text-[var(--radar-accent)]">
-              <Radar className="h-5 w-5" />
+            <div className="surface-dark flex h-12 w-12 items-center justify-center rounded-2xl">
+              <RadarBrandIcon className="h-12 w-12 rounded-2xl" />
             </div>
             <div>
               <p className="display-font text-base font-bold tracking-tight text-white">Ogrenci operasyon merkezi</p>

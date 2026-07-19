@@ -124,8 +124,9 @@ export async function submitRegistrationRemote(input: {
 
 /* ── Opportunities (Canlı Fırsatlar Veritabanı) ── */
 
-export async function fetchOpportunitiesRemote(): Promise<Opportunity[]> {
-  const res = await serverFetch('/api/opportunities');
+export async function fetchOpportunitiesRemote(includeInactive = false): Promise<Opportunity[]> {
+  const url = includeInactive ? '/api/opportunities?include_inactive=true' : '/api/opportunities';
+  const res = await serverFetch(url);
   if (!res.ok) throw new Error(`opportunities load failed: ${res.status}`);
   const { opportunities } = (await res.json()) as { opportunities: Opportunity[] };
   return opportunities ?? [];

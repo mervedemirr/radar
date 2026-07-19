@@ -16,7 +16,12 @@ const SUGGESTIONS = [
   'Son tarihleri nasıl kaçırmam?',
 ];
 
-export default function ChatWidget() {
+interface ChatWidgetProps {
+  studentProfile?: any;
+  opportunities?: any[];
+}
+
+export default function ChatWidget({ studentProfile, opportunities }: ChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 'greet', role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
@@ -36,7 +41,19 @@ export default function ChatWidget() {
     setInput('');
     setBusy(true);
     try {
-      const reply = await chatWithAssistant(t, history);
+      // Dinamik bağlam oluştur
+      const contextParts = [];
+      if (studentProfile) {
+        contextParts.push(`Giriş yapan öğrencinin profili:\n- İsim: ${studentProfile.name}\n- Üniversite: ${studentProfile.university || 'Belirtilmemiş'}\n- Bölüm: ${studentProfile.department || 'Belirtilmemiş'}\n- Sınıf: ${studentProfile.year || 'Belirtilmemiş'}. sınıf\n- GNO: ${studentProfile.gpa || 'Belirtilmemiş'}\n- Kariyer Hedefi: ${studentProfile.careerGoal || 'Belirtilmemiş'}\n- Beceriler: ${studentProfile.skills?.join(', ') || 'Belirtilmemiş'}\n- Belgeler: CV: ${studentProfile.documents?.cv ? 'Yüklü' : 'Eksik'}, Transkript: ${studentProfile.documents?.transcript ? 'Yüklü' : 'Eksik'}, Portfolyo: ${studentProfile.documents?.portfolio ? 'Yüklü' : 'Eksik'}`);
+      }
+      if (opportunities && opportunities.length > 0) {
+        // En ilgili 8 fırsatı bağlam olarak gönderelim
+        const oppsList = opportunities.slice(0, 8).map(o => `- ${o.title} (${o.company || o.organization}): ${o.category} kategorisi, Son Tarih: ${o.deadline}`);
+        contextParts.push(`Sistemdeki aktif fırsatlardan bazıları:\n${oppsList.join('\n')}`);
+      }
+      const context = contextParts.join('\n\n');
+
+      const reply = await chatWithAssistant(t, history, context);
       setMsgs((m) => [...m, { id: crypto.randomUUID(), role: 'bot', text: reply || 'Bir sorun oldu, tekrar dener misin?' }]);
     } finally {
       setBusy(false);

@@ -24,6 +24,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import type { ApplicationTracking, CategoryKey, Opportunity } from '../types';
 import { CATEGORY_META, CATEGORY_NAV_ORDER, INTEREST_BLURBS } from '../data/categories';
 import { useAuth } from '../lib/auth';
@@ -51,7 +52,7 @@ interface AuthDashboardProps {
   initialTab?: DashTab;
 }
 
-export type DashTab = 'basvurularim' | 'hatirlaticilar' | 'istatistikler' | 'profil';
+export type DashTab = 'basvurularim' | 'hatirlaticilar' | 'profil';
 
 interface TabMeta {
   key: DashTab;
@@ -62,7 +63,6 @@ interface TabMeta {
 const TABS: TabMeta[] = [
   { key: 'basvurularim', label: 'Aktivitelerim', icon: ClipboardList },
   { key: 'hatirlaticilar', label: 'Hatırlatıcılar', icon: BellRing },
-  { key: 'istatistikler', label: 'İstatistikler', icon: BarChart3 },
   { key: 'profil', label: 'Profil', icon: Settings },
 ];
 
@@ -196,8 +196,7 @@ export default function AuthDashboard({
   const tabSubtitle: Record<DashTab, string> = {
     basvurularim: 'Ziyaret ettiğin ve kaydettiğin fırsatlar',
     hatirlaticilar: 'Yaklaşan deadline\'lar ve acil hatırlatmalar',
-    istatistikler: 'Başvuru ve uygunluk istatistiklerin',
-    profil: "Profilin, CV durumun ve uygunluk agent'ı",
+    profil: "Profilin, istatistiklerin ve uygunluk agent'ı",
   };
 
   function handleNav(key: DashTab) {
@@ -210,10 +209,9 @@ export default function AuthDashboard({
       <div className="lb-dash">
         {/* SIDEBAR */}
         <aside className={`lb-dash-sidebar ${sidebarOpen ? 'is-open' : ''}`}>
-          <div className="lb-dash-brand">
-            <div className="relative flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
-              <Radar className="h-5 w-5" />
-              <span className="lb-dot absolute -right-0.5 -top-0.5" style={{ background: 'var(--lb-emerald)' }} />
+          <div className="lb-dash-brand gap-2.5">
+            <div className="relative flex items-center">
+              <RadarBrandIcon className="h-10 w-10" />
             </div>
             <div className="leading-tight">
               <p className="lb-dash-brand-name">Fırsat Kaçırma Radarı</p>
@@ -423,49 +421,6 @@ export default function AuthDashboard({
                   )}
                 </motion.div>
               )}
-              {activeTab === 'istatistikler' && (
-                <motion.div key="istatistikler" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="flex flex-col gap-5">
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="lb-card p-5"><div className="flex items-center gap-2"><Bookmark className="h-4 w-4 text-[var(--lb-emerald)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Kaydedilen</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.saved}</p></div>
-                    <div className="lb-card p-5"><div className="flex items-center gap-2"><FileCheck2 className="h-4 w-4 text-[var(--lb-warning)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Hazırlanıyor</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.preparing}</p></div>
-                    <div className="lb-card p-5"><div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-[var(--lb-emerald)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Başvuruldu</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.applied}</p></div>
-                  </div>
-                  <div className="lb-card p-5">
-                    <h2 className="display-font text-base font-bold lb-ink">Profil tamamlama</h2>
-                    <div className="mt-3 flex items-center gap-3">
-                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--lb-emerald) ${profileCompleteness}%, var(--lb-stroke) 0)` }}>
-                        <span className="absolute inset-[5px] rounded-full bg-[var(--lb-surface)]" />
-                        <span className="relative display-font text-sm font-bold lb-ink">{profileCompleteness}%</span>
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-sm lb-ink-soft">{profileCompleteness >= 80 ? 'Profilin güçlü — uygunluk agent\'ın en iyi sonuçları verir.' : profileCompleteness >= 50 ? 'İyi gidiyorsun — CV ve bio ekleyerek tamamla.' : 'Profilini tamamla, uygunluk yüzden artsın.'}</p>
-                        <button type="button" onClick={onOpenProfile} className="lb-btn lb-btn-outline mt-3 !py-2 text-sm">Profili düzenle <ArrowRight className="h-4 w-4" /></button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="lb-card p-5">
-                    <h2 className="display-font text-base font-bold lb-ink">Takip edilen fırsatlar</h2>
-                    <p className="mt-1 text-xs lb-muted">Toplam {trackedOpps.length} fırsat · {urgentDeadlines.length} acil deadline</p>
-                    {trackedOpps.length === 0 ? (
-                      <p className="mt-3 text-sm lb-muted">Henüz takip edilen fırsat yok.</p>
-                    ) : (
-                      <div className="mt-3 space-y-2">
-                        {trackedOpps.slice(0, 5).map(({ opp, app }) => {
-                          const days = getDaysRemaining(opp.deadline);
-                          const sm = APP_STATUS[app.status];
-                          return (
-                            <button key={opp.id} type="button" onClick={() => onViewOpportunity(opp)} className="flex w-full items-center gap-3 rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-left transition hover:border-[var(--lb-stroke-strong)]">
-                              <span className="min-w-0 flex-1 truncate text-sm font-semibold lb-ink">{opp.title}</span>
-                              <span className={`lb-pill ${urgencyPill(days)} !py-0.5`}>{days < 0 ? 'doldu' : `${days}g`}</span>
-                              <span className={`lb-dash-status ${sm.cls}`}>{sm.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              )}
               {activeTab === 'profil' && (
                 <motion.div key="profil" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="flex flex-col gap-5">
                   <div className="lb-card p-6">
@@ -480,6 +435,22 @@ export default function AuthDashboard({
                       </span>
                     </div>
                   </div>
+
+                  {/* Profil Tamamlama - Moved from Statistics */}
+                  <div className="lb-card p-5">
+                    <h2 className="display-font text-base font-bold lb-ink">Profil tamamlama</h2>
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--lb-emerald) ${profileCompleteness}%, var(--lb-stroke) 0)` }}>
+                        <span className="absolute inset-[5px] rounded-full bg-[var(--lb-surface)]" />
+                        <span className="relative display-font text-sm font-bold lb-ink">{profileCompleteness}%</span>
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-sm lb-ink-soft">{profileCompleteness >= 80 ? 'Profilin güçlü — uygunluk agent\'ın en iyi sonuçları verir.' : profileCompleteness >= 50 ? 'İyi gidiyorsun — CV ve bio ekleyerek tamamla.' : 'Profilini tamamla, uygunluk yüzden artsın.'}</p>
+                        <button type="button" onClick={onOpenProfile} className="lb-btn lb-btn-outline mt-3 !py-2 text-sm">Profili düzenle <ArrowRight className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  </div>
+
                   {memberProfile?.bio && (
                     <div className="lb-card-tint rounded-[20px] p-5">
                       <h2 className="display-font text-sm font-bold lb-ink">Hakkında</h2>
@@ -487,15 +458,7 @@ export default function AuthDashboard({
                     </div>
                   )}
 
-
-                  {memberProfile && memberProfile.interests.length > 0 && (
-                    <div className="lb-card p-5">
-                      <h2 className="display-font text-base font-bold lb-ink">İlgi alanların</h2>
-                      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                        {memberProfile.interests.map((it) => (
-                          <div key={it} className="rounded-[14px] bg-[var(--lb-surface-tint)] p-3.5">
-                            <p className="text-sm font-bold lb-ink">{INTEREST_LABELS[it] ?? it}</p>
-                            <p className="mt-0.5 text-xs leading-5 lb-ink-soft">{INTEREST_BLURBS[it] ?? ''}</p>
+                  {/* Becerilerim & Belgelerim */}
                   {memberProfile && (memberProfile.skills.length > 0 || memberProfile.documents) && (
                     <div className="lb-card p-5">
                       <h2 className="display-font text-base font-bold lb-ink">Becerilerim & belgelerim</h2>
@@ -522,11 +485,35 @@ export default function AuthDashboard({
                     </div>
                   )}
 
-                          </div>
-                        ))}
+                  {/* İstatistik Göstergeleri - Moved from Statistics */}
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="lb-card p-5"><div className="flex items-center gap-2"><Bookmark className="h-4 w-4 text-[var(--lb-emerald)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Kaydedilen</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.saved}</p></div>
+                    <div className="lb-card p-5"><div className="flex items-center gap-2"><FileCheck2 className="h-4 w-4 text-[var(--lb-warning)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Hazırlanıyor</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.preparing}</p></div>
+                    <div className="lb-card p-5"><div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-[var(--lb-emerald)]" /><p className="text-xs font-semibold uppercase tracking-wide lb-muted">Başvuruldu</p></div><p className="display-font mt-2 text-3xl font-bold lb-ink">{statusCounts.applied}</p></div>
+                  </div>
+
+                  {/* Takip Edilen Fırsatlar - Moved from Statistics */}
+                  <div className="lb-card p-5">
+                    <h2 className="display-font text-base font-bold lb-ink">Takip edilen fırsatlar</h2>
+                    <p className="mt-1 text-xs lb-muted">Toplam {trackedOpps.length} fırsat · {urgentDeadlines.length} acil deadline</p>
+                    {trackedOpps.length === 0 ? (
+                      <p className="mt-3 text-sm lb-muted">Henüz takip edilen fırsat yok.</p>
+                    ) : (
+                      <div className="mt-3 space-y-2">
+                        {trackedOpps.slice(0, 5).map(({ opp, app }) => {
+                          const days = getDaysRemaining(opp.deadline);
+                          const sm = APP_STATUS[app.status];
+                          return (
+                            <button key={opp.id} type="button" onClick={() => onViewOpportunity(opp)} className="flex w-full items-center gap-3 rounded-[12px] bg-[var(--lb-surface-tint)] p-3 text-left transition hover:border-[var(--lb-stroke-strong)]">
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold lb-ink">{opp.title}</span>
+                              <span className={`lb-pill ${urgencyPill(days)} !py-0.5`}>{days < 0 ? 'doldu' : `${days}g`}</span>
+                              <span className={`lb-dash-status ${sm.cls}`}>{sm.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   <SuitabilityAgent profile={memberProfile} opportunities={opportunities} onCompleteProfile={onOpenProfile} />
 

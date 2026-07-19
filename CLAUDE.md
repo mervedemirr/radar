@@ -12,7 +12,7 @@ Fırsat Kaçırma Radarı, üniversite öğrencilerinin burs, staj, hackathon, y
 - Tailwind CSS v4
 - Motion
 - Lucide React
-- Gemini API (`gemini-2.0-flash`)
+- Gemini API (`gemini-3.5-flash`)
 - Express proxy (`server.js`)
 
 ## Canonical Veri Yapıları

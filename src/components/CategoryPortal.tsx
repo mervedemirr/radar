@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Bookmark, CalendarClock, CheckCircle2, LayoutGrid, Lock, MapPin, Radar, Sparkles } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import type { CategoryKey, Opportunity } from '../types';
 import { CATEGORY_META, CATEGORY_NAV_ORDER } from '../data/categories';
 import { getDaysRemaining } from '../utils/scoring';
@@ -101,10 +102,9 @@ export default function CategoryPortal({
       {/* NAV */}
       <header className="sticky top-0 z-50 border-b border-[var(--lb-stroke)] bg-[rgba(247,250,244,0.82)] backdrop-blur-xl">
         <div className="lb-shell flex min-h-[72px] items-center justify-between gap-4 py-3">
-          <button type="button" onClick={onBack} className="flex items-center gap-3">
-            <div className="relative flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]">
-              <Radar className="h-5 w-5" />
-              <span className="lb-dot absolute -right-0.5 -top-0.5" style={{ background: 'var(--lb-emerald)' }} />
+          <button type="button" onClick={onBack} className="flex items-center gap-2.5">
+            <div className="relative flex items-center">
+              <RadarBrandIcon className="h-10 w-10" />
             </div>
             <div className="leading-tight text-left">
               <p className="display-font text-[0.95rem] font-bold tracking-tight lb-ink">Fırsat Kaçırma Radarı</p>
@@ -260,7 +260,7 @@ export default function CategoryPortal({
       {isSignedIn && (
         <>
 
-          <section className="lb-shell -mt-6 relative z-10 py-6">
+          <section className="lb-shell mt-12 mb-6 relative z-10 py-6">
             {memberPrediction ? (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
@@ -387,7 +387,7 @@ export default function CategoryPortal({
       <footer className="border-t border-[var(--lb-stroke)] bg-[var(--lb-bg)] py-8">
         <div className="lb-shell flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--lb-bg-lime)] text-[var(--lb-ink)]"><Radar className="h-4 w-4" /></div>
+            <RadarBrandIcon className="h-8 w-8 rounded-[10px]" />
             <p className="display-font text-sm font-bold lb-ink">Fırsat Kaçırma Radarı</p>
           </div>
           <p className="text-xs lb-muted">© {new Date().getFullYear()} Fırsat Kaçırma Radarı. Tüm hakları saklıdır.</p>

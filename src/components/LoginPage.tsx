@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, CheckCircle2, Radar, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ShieldCheck, Zap } from 'lucide-react';
+import RadarBrandIcon from './RadarBrandIcon';
 import { SignIn, SignUp } from '@clerk/clerk-react';
 
 interface LoginPageProps {
@@ -26,8 +27,8 @@ export default function LoginPage({ onBack }: LoginPageProps) {
           <div className="lb-pulse-ring inset-0" />
           <div className="lb-pulse-ring lb-pulse-ring--2 inset-0" />
           <div className="lb-pulse-ring lb-pulse-ring--3 inset-0" />
-          <div className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--lb-surface)] text-[var(--lb-ink)] shadow-[0_8px_24px_rgba(11,61,63,0.18)]">
-            <Radar className="h-6 w-6" />
+          <div className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-[0_8px_24px_rgba(11,61,63,0.18)]">
+            <RadarBrandIcon className="h-12 w-12 rounded-full" />
           </div>
         </div>
         <button type="button" onClick={onBack} className="lb-btn lb-btn-ghost relative !px-0">
@@ -35,9 +36,7 @@ export default function LoginPage({ onBack }: LoginPageProps) {
         </button>
         <div className="relative">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--lb-surface)] text-[var(--lb-ink)]">
-              <Radar className="h-6 w-6" />
-            </div>
+            <RadarBrandIcon className="h-12 w-12 rounded-[14px]" />
             <p className="display-font text-lg font-bold lb-ink">Fırsat Kaçırma Radarı</p>
           </div>
           <h1 className="display-font mt-6 text-[clamp(1.7rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.02em] lb-ink lb-text-balance">
