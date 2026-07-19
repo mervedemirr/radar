@@ -1,6 +1,6 @@
 import type { Opportunity, StudentProfile } from '../types';
 
-const API_BASE = '/api/gemini';
+const API_BASE = `${import.meta.env.VITE_API_URL || ''}/api/gemini`;
 
 export async function generateOpportunitySummary(opportunity: Opportunity): Promise<string> {
   const prompt = `

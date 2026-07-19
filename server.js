@@ -11,6 +11,17 @@ dotenv.config({ path: '.env.local', override: true });
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
+// Custom CORS middleware to allow cross-origin requests from deployed frontend
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-admin-email');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
+
 /* ── Clerk middleware: her istekte session token'ı parse eder → req.auth ── */
 app.use(
   clerkMiddleware({

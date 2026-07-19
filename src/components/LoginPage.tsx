@@ -20,7 +20,12 @@ export default function LoginPage({ onBack }: LoginPageProps) {
   const year = new Date().getFullYear();
 
   return (
-    <div className="landing-bright lb-auth">
+    <div className="landing-bright lb-auth relative">
+      {/* Geri butonu — sayfanın sol üstüne sabitlenmiş */}
+      <button type="button" onClick={onBack} className="absolute left-5 top-5 z-50 flex items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-2 text-sm font-bold text-[var(--lb-ink)] shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md">
+        <ArrowLeft className="h-4 w-4" /> Geri
+      </button>
+
       {/* Brand panel — lime + radar pulse signature */}
       <aside className="lb-auth-brand">
         <div className="absolute right-6 top-1/2 h-44 w-44 -translate-y-1/2 opacity-90">
@@ -31,9 +36,7 @@ export default function LoginPage({ onBack }: LoginPageProps) {
             <RadarBrandIcon className="h-12 w-12 rounded-full" />
           </div>
         </div>
-        <button type="button" onClick={onBack} className="lb-btn lb-btn-ghost relative !px-0">
-          <ArrowLeft className="h-4 w-4" /> Geri
-        </button>
+        <div />
         <div className="relative">
           <div className="flex items-center gap-3">
             <RadarBrandIcon className="h-12 w-12 rounded-[14px]" />
@@ -59,10 +62,10 @@ export default function LoginPage({ onBack }: LoginPageProps) {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="lb-auth-card lb-card p-7 sm:p-9"
+          className="lb-auth-card lb-card mx-auto p-7 sm:p-9"
         >
-          <h2 className="display-font text-2xl font-bold lb-ink">{mode === 'signin' ? 'Giriş Yap' : 'Üye Ol'}</h2>
-          <p className="mt-1.5 text-sm lb-ink-soft">{mode === 'signin' ? 'Radarını aç, fırsatları kaçırma.' : 'Google hesabınla üye ol, portalını aç.'}</p>
+          <h2 className="display-font text-center text-2xl font-bold lb-ink">{mode === 'signin' ? 'Giriş Yap' : 'Üye Ol'}</h2>
+          <p className="mt-1.5 text-center text-sm lb-ink-soft">{mode === 'signin' ? 'Radarını aç, fırsatları kaçırma.' : 'Google hesabınla üye ol, portalını aç.'}</p>
 
           <div className="lb-card-tint mt-6 flex items-start gap-3 rounded-2xl p-4">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--lb-emerald)]" />

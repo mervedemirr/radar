@@ -23,7 +23,8 @@ async function serverFetch(path: string, init: RequestInit = {}): Promise<Respon
     ...(init.headers as Record<string, string> | undefined),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(path, { ...init, headers });
+  const apiBase = import.meta.env.VITE_API_URL || '';
+  return fetch(`${apiBase}${path}`, { ...init, headers });
 }
 
 /* ── Applications ── */

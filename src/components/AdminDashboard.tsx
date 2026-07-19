@@ -270,7 +270,7 @@ export default function AdminDashboard({
   // Call backend assistant API
   const callAssistantApi = async (action: string, payload: any) => {
     try {
-      const response = await fetch('/api/admin/assistant', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/admin/assistant`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
